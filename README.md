@@ -1,4 +1,9 @@
-# ORBIT Launcher 1.2 — çalışan Android ana ekranı (kişisel kullanım onarımı)
+# ORBIT Launcher 1.2.1 — çalışan Android ana ekranı (kişisel kullanım denetimi)
+
+> **1.2.1 (versionCode 4)** = V1.2 kişisel kullanım onarımının bağımsız denetiminden geçmiş
+> günlük kullanım derlemesi. Kodu yeniden yazmadı; doğruladı, üç gerçek hata onardı
+> (boşta pil, ikon çözücü havuzu, dock/ayar erişilebilirliği). Ayrıntı:
+> **`ORBIT_PERSONAL_USE_FINAL_AUDIT.md`**, değişiklik listesi: `CHANGELOG.md`.
 
 `ORBIT_Launcher_Design_Kit` tasarım setinden üretilmiş, gerçek bir Android **HOME** uygulaması.
 Kotlin + Jetpack Compose + Material 3. Tek ekranda iki durum: merkezdeki **Orbit** ve sağdan
@@ -17,6 +22,8 @@ kayarak gelen **Niagara tarzı uygulama paneli**.
 | **`FEATURES.md`** | **Özellik kataloğu: ne var, ne yok, ölçülen sayılar, bilinen sınırlar** |
 | `ORBIT_LAUNCHER_V1_1_DELIVERY_REPORT.md` | V1.1 teslimat raporu + sonraki geçişlerin özeti |
 | **`ORBIT_PERSONAL_USE_REPAIR_REPORT.md`** | **V1.2 kişisel kullanım onarım raporu: hata düzeltmeleri, güvenlik, pil, cihaz testleri** |
+| **`ORBIT_PERSONAL_USE_FINAL_AUDIT.md`** | **V1.2.1 denetim raporu: doğrulananlar, onarılan 3 hata, ölçümler, kalan sınırlar** |
+| `CHANGELOG.md` | Sürüm sürüm değişiklik listesi |
 | `ORBIT_LAUNCHER_V1_1_PERFORMANCE_REPORT.md` | Performans geçişi (açılış, panel, boşta, bellek) |
 | `ORBIT_LAUNCHER_WALLPAPER_HOME_FIX_REPORT.md` | Duvar kağıdı + varsayılan ana ekran düzeltmesi |
 | `ORBIT_LAUNCHER_APP_PANEL_FLUIDITY_REPORT.md` | Panel akıcılığı (ikon hattı geçişi) |
@@ -30,7 +37,25 @@ V1.1’i sıfırdan yeniden yazmadan, denetimde çıkan hataları öncelik sıra
 
 Sonuç: birim testleri **106/106**, lint 0 hata, debug + release APK derleniyor; release APK’ta yalnızca `PACKAGE_USAGE_STATS` izni ve HOME aktivitesi var. Fiziksel cihazda (S20 FE) tüm fonksiyonlar gerçek arayüzle test edildi; ayrıntılar `ORBIT_PERSONAL_USE_REPAIR_REPORT.md`.
 
-Günlük kullanım için release APK: `apk/ORBIT_Launcher_v1.2_repair_release.apk` (v1.1 üzerine doğrudan kurulur, veri kaybı olmaz — imza anahtarı değişmedi).
+### V1.2.1 — denetim geçişi (2026-11-24)
+
+V1.2’nin iddiaları kaynak ve **kurulmuş APK** üzerinden tek tek doğrulandı (106/106 test, lint 0
+hata, release dex’de 0 debug sınıfı). Üç gerçek hata bulunup onarıldı:
+
+| Onarım | Ölçüm (S20 FE, release, 20 s boşta) |
+|---|---|
+| **Boşta pil**: ortam darbesi `withFrameNanos` yerine `delay` ile ilerliyor (12 → 8 fps) | CPU **%14 → %6**; efekt kapalıyken %0,4 |
+| **İkon çözücüler**: uyandırma “tek alıcıya” gidiyordu, 4 çözücü 1 gibi çalışıyordu; artık yayın (sayaç) | soğuk ısıtma: t=2 s’de **91 → 185** ikon, ~1 s daha erken bitiyor |
+| **Erişilebilirlik**: dock yuvası ve ayar satırları aynı etiketi iki düğüm olarak sunuyordu | dock: 2 uygulama için **4 → 2** düğüm |
+
+Fiziksel cihazda doğrulananlar: HOME rolü, panel/jest/arama/A–Z, uygulama açma ve dönüş, favori
+ekle/çıkar, dock ekle/sırala/kaldır, tema ve duvar kağıdı modu kalıcılığı, kullanım erişimi,
+arka planda boşta (%0,9 CPU, 0 kare), süreç yeniden başlatma ve **gerçek reboot** (veri korunuyor).
+Doğrulanamayanlar dürüstçe listelendi: parmakla dock sürükleme, TalkBack seslendirmesi, iş profili,
+portre/yatay yeniden testi, widget’lar (bu cihazda yapılandırılmış widget yok).
+
+Günlük kullanım için release APK: `apk/ORBIT_Launcher_v1.2.1_audit_release.apk` (aynı imza anahtarı —
+1.2 üzerine doğrudan kurulur, veri kaybı olmaz; cihazda denendi).
 
 ## 1. Kurulum ve çalıştırma
 
@@ -41,7 +66,7 @@ export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17.0.20.8-hotspot"   # J
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-* `appId`: `dev.orbit.launcher`, `versionName 1.2` (`versionCode 3`), `minSdk 26`,
+* `appId`: `dev.orbit.launcher`, `versionName 1.2.1` (`versionCode 4`), `minSdk 26`,
   `targetSdk/compileSdk 35`.
 * Gereken tek şey JDK 17 + Android SDK (build-tools 35, platform android-35).
 
@@ -105,7 +130,7 @@ app/src/main/java/dev/orbit/launcher/
   data/IconProfile.kt              iki çözünürlük profili (HOME 72 dp, PANEL 40 dp) + anahtar
   data/IconStore.kt                görünür ikonların tek sahibi (profil başına SnapshotStateMap)
   data/IconRequestQueue.kt         öncelikli istek kuyruğu (görünür → iniş → komşu → arka plan)
-  data/IconLoader.kt               4 çözücü iş parçacığı + 8 ms'lik birleşik yayın döngüsü
+  data/IconLoader.kt               4 çözücü iş parçacığı + olay güdümlü birleşik yayın (iş gelince ~8 ms)
   data/IconDiskCache.kt            WebP disk önbelleği (paket + boyut + lastUpdateTime)
   data/IconRepository.kt           gerçek AdaptiveIcon/BadgedIcon çizimi (ana thread dışı, LruCache)
   data/OrbitSettings.kt             tüm tercihlerin modeli (tema, geometri, dock, animasyon, jest)
@@ -123,7 +148,7 @@ app/src/main/java/dev/orbit/launcher/
   ui/theme/OrbitTokens.kt           renk/boyut/hareket token'ları
   ui/theme/OrbitPalette.kt          palet veri modeli + fırçalar
   ui/theme/OrbitTheme.kt            M3 şeması + palette CompositionLocal
-  ui/components/AmbientPulse.kt     12 fps'lik ortak ortam saati (tek sonsuz animasyon)
+  ui/components/AmbientPulse.kt     8 fps'lik ortak ortam saati (tek sürekli animasyon, delay tabanlı)
   ui/components/DefaultHome.kt      "varsayılan ana ekran yap" kartı + onboarding
   ui/components/OrbitBackdrop.kt    palet gradyanı + ışımalar + dalga + vinyet
   ui/components/ClockBlock.kt       canlı saat, Türkçe uzun tarih
@@ -163,7 +188,9 @@ app/src/main/java/dev/orbit/launcher/
 
 ## 6. Testler
 
-### Birim testleri — 80/80 geçiyor (`:app:testDebugUnitTest`)
+### Birim testleri — 106/106 geçiyor (`:app:testDebugUnitTest`, `--rerun` ile doğrulandı)
+
+> 80/80 rakamı V1.1 tabanıydı. Aşağıdaki tablo güncel 11 sınıfın tamamını gösterir.
 
 | Sınıf | Test | Kapsam |
 | --- | --- | --- |
@@ -175,6 +202,9 @@ app/src/main/java/dev/orbit/launcher/
 | `OrbitPalettesTest` | 7 | 8 mod, özel renk, kontrast/geri dönüş, eksik duvar kağıdı paleti |
 | `OrbitRankerTest` | 14 | hibrit/favori/sık/son modları, 7–30 gün, favori sabitleme, deterministik sıra, boş veri |
 | `TurkishTextTest` | 7 | Türkçe küçültme, ı/i katlama, aksansız yazım ("sisli" → Şişli), gruplama harfi |
+| `PrefsCodecTest` | 5 | favori/dock listeleri, son listesi, açılış sayaçları kodlaması |
+| `WallpaperAppearanceTest` | 9 | mod ön ayarları, `effective()` sıfırlaması, aralık kırpma, temiz duvar kağıdı |
+| `OrbitRepairRegressionTest` | 12 | V1.2 onarımlarının regresyonları (favori sırası, yuva sayısı, dock, izin) |
 
 ### Cihaz testleri — Galaxy S20 FE (SM-G780G, API 33, 1080×2400, 480 dpi)
 
@@ -239,6 +269,12 @@ boyutu/yoğunluğu/animasyon ölçeği varsayılana döndürüldü.
 * **Hava durumu yok** — veri kaynağı olmadığı için uydurma veri gösterilmedi.
 * **TalkBack**: cihazda bağlandı, konuştu, odak sırası doğrulandı; telaffuz metni (ses kaydı)
   doğrulanmadı ve panel arama alanı "düzenleme kutusu" olarak okunuyor (bilinen tek etiket eksiği).
+  **1.2.1 denetiminde** konuşma yeniden dinlenmedi; yalnızca semantik ağacı dökümle doğrulandı
+  (yinelenen dock/ayar düğümleri kaldırıldı, etiketler ve 48 dp hedefler yerinde).
+* **Parmakla dock sürükleme**: 1.2.1'de otomasyonla yeniden doğrulanamadı (`adb input` tek
+  kesintisiz bas-tut-sür-bırak akışı üretemiyor). Uzun basma ve ayarlardan sıralama doğrulandı.
+* **Yatay/portre dönüşü ve widget kartı**: bu denetimde yeniden çalıştırılmadı (cihazın döndürme
+  ayarları bilinçli olarak değiştirilmedi; cihazda yapılandırılmış widget yok).
 * **Yatay ekran**: yörünge artık widget kartı tarafından örtülmüyor, sütun kaydırılıyor; dock ve
   arama çubuğu yatayda ekran altında kaldığı için kaydırmak gerekiyor.
 * **"Son" listesi** varsayılan olarak launcher'ın kendi açtığı uygulamalardan gelir; sistem
@@ -251,6 +287,11 @@ boyutu/yoğunluğu/animasyon ölçeği varsayılana döndürüldü.
 
 Ayrıntılı rapor: `ORBIT_LAUNCHER_V1_1_PERFORMANCE_REPORT.md`. Ölçümler 120 Hz ekranlı
 SM-G780G'de (API 33, 1080×2400) yapıldı; kare bütçesi 8,33 ms.
+
+> Bu tablo **V1.1 geçişinin** ölçümleridir (12 fps ortam saati). **1.2.1** ile boşta ekran:
+> **8 fps, 162 kare / 20 s, ~%6 CPU** (release); ortam efekti kapalıyken **%0,4**.
+> Ayrıca tartışılan "boşta CPU %0" değeri hiçbir sürümde ölçülmemişti — gerçek değer 12 fps'te
+> %14'tü ve bu onarıldı. Ayrıntı: `ORBIT_PERSONAL_USE_FINAL_AUDIT.md` §4.1.
 
 | Ölçüm | Önce | Sonra (release) |
 |---|---|---|
@@ -280,12 +321,11 @@ Ayrıntılı rapor: `ORBIT_LAUNCHER_APP_PANEL_FLUIDITY_REPORT.md`.
 > panel açıkken 123,2 MB). Ayrıntı: `ORBIT_LAUNCHER_ICON_MEMORY_OPTIMIZATION_REPORT.md`.
 
 Yeni bileşenler: `data/IconStore.kt` (anahtar bazlı abonelik), `data/IconRequestQueue.kt` (öncelik
-kuyruğu), `data/IconLoader.kt` (4 çözücü + 8 ms'lik yayın döngüsü), `data/IconDiskCache.kt`
-(WebP disk önbelleği), `debug/IconProbe.kt` (sayaçlar). Açılıştan 1,5 s sonra listenin tamamı
-arka planda ısıtılır: hızlı kaydırmada ikon yer tutucusu kalmaz.
-| Boşta CPU | — | %0 |
+kuyruğu), `data/IconLoader.kt` (4 çözücü + **olay güdümlü** yayın; iş gelince ~8 ms'lik pencere),
+`data/IconDiskCache.kt` (WebP disk önbelleği), `debug/IconProbe.kt` (sayaçlar). Açılıştan 1,5 s
+sonra listenin tamamı arka planda ısıtılır: hızlı kaydırmada ikon yer tutucusu kalmaz.
 
-Temel fikirler: (1) sonsuz animasyon yerine 12 fps'lik ortak saat — değer yalnız
+Temel fikirler: (1) sonsuz animasyon yerine tek ortam saati (1.2.1'de **8 fps**) — değer yalnız
 `graphicsLayer`/`drawWithCache` içinde okunur, kompozisyon hiç tetiklenmez; (2) tam ekran vektör
 arka plan bir kez bitmap'e raster edilir (taban opak, parlama 1/3 çözünürlükte); (3) ikonlar
 talep üzerine çözülür (kadran + dock + ilk 24 uygulama açılışta, gerisi kaydırınca), önbellek

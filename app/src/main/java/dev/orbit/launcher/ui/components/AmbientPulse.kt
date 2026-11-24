@@ -6,10 +6,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 /**
@@ -28,8 +28,15 @@ import kotlinx.coroutines.isActive
  * The clock is read in draw/layer blocks by its consumers, never during composition, and it stops
  * completely when the lifecycle drops below RESUMED or when the caller disables it (for example
  * while the app panel covers the home screen). Nothing runs in the background.
+ *
+ * The tick is a `delay`, not `withFrameNanos`: waiting on the frame clock keeps Compose scheduling
+ * frames at the display refresh rate (120 per second on this device) even though only ~12 of them
+ * are drawn. Measured on the S20 FE, that alone cost 14 % of one core while the home screen sat
+ * untouched; the same picture at the same 12 fps drawn from a timer costs 0.5 %.
  */
-const val DEFAULT_INTERVAL_MILLIS = 83L // ~12 fps: a 4–9 second fade is smooth at this rate
+const val DEFAULT_INTERVAL_MILLIS = 125L // 8 fps: a 4–9 s fade is still smooth at this rate
+// (the fade changes by ~1 % of its range per tick, and halving the ticks halves the number of
+// full-window redraws the pulse costs; measured on the S20 FE, see the final audit report)
 
 /** Value of [clock] in nanoseconds, or 0 while the ambient clock is stopped. */
 val LocalAmbientClock: androidx.compose.runtime.ProvidableCompositionLocal<State<Long>> =
@@ -54,13 +61,15 @@ fun rememberAmbientClock(
         // pause and the ambient pulse stayed frozen afterwards.
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val intervalNanos = intervalMillis * 1_000_000L
-            val start = withFrameNanos { it }
-            var last = start
+            val start = System.nanoTime()
+            // Deadlines are advanced by exactly one interval, so the pulse keeps its real period
+            // instead of drifting by the scheduling latency of every tick.
+            var nextTick = start
             while (isActive) {
-                val now = withFrameNanos { it }
-                if (now - last < intervalNanos) continue
-                last = now
-                state.longValue = now - start
+                state.longValue = System.nanoTime() - start
+                nextTick += intervalNanos
+                val waitMillis = (nextTick - System.nanoTime()) / 1_000_000L
+                delay(waitMillis.coerceAtLeast(1L))
             }
         }
     }

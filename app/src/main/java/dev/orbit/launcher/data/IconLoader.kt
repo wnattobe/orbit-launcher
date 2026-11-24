@@ -9,6 +9,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,7 +38,16 @@ class IconLoader(
 ) {
 
     private val queue = IconRequestQueue()
-    private val wakeup = Channel<Unit>(Channel.CONFLATED)
+    /**
+     * Work counter that wakes the workers.
+     *
+     * It is a counter rather than a conflated channel on purpose: a channel hands one signal to
+     * **one** receiver, so a burst of 200 queued icons woke a single decoder and the other three
+     * stayed parked behind a 2 s safety timeout -- four measured decoders silently behaved like
+     * one. Every worker reads the counter before it looks for work and then waits for it to
+     * change, so one enqueue releases all idle workers and no signal can be lost.
+     */
+    private val enqueued = MutableStateFlow(0L)
     /** Signalled by workers whenever a decoded icon lands in [pending]. */
     private val publishSignal = Channel<Unit>(Channel.CONFLATED)
     private val pending = ArrayDeque<Triple<String, IconProfile, ImageBitmap>>()
@@ -60,7 +72,7 @@ class IconLoader(
                 added = true
             }
         }
-        if (added) wakeup.trySend(Unit)
+        if (added) enqueued.update { it + 1 }
     }
 
     fun request(app: AppEntry, profile: IconProfile, priority: Int) =
@@ -93,11 +105,15 @@ class IconLoader(
 
     private suspend fun workerLoop() {
         while (scope.isActive) {
+            // Read the counter *before* looking for work: an enqueue that happens in between then
+            // either shows up in take() or changes the counter we are about to wait on, so the
+            // wake-up cannot be missed.
+            val seen = enqueued.value
             val request = queue.take()
             if (request == null) {
                 // Nothing to do: sleep until somebody enqueues. The timeout is a safety net so a
                 // lost signal can never leave a worker parked forever.
-                withTimeoutOrNull(WAKEUP_TIMEOUT_MS) { wakeup.receive() }
+                withTimeoutOrNull(WAKEUP_TIMEOUT_MS) { enqueued.first { it != seen } }
                 continue
             }
             val icon = runCatching { decode(request.app, request.profile) }.getOrNull() ?: continue

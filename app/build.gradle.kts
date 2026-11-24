@@ -12,8 +12,9 @@ android {
         applicationId = "dev.orbit.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        // 1.2.1 = the v1.2 personal-use audit build (same signing key, installs over 1.2).
+        versionCode = 4
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -3,6 +3,12 @@
 > Bu rapor, V1.1'in **son doğrulama ve kararlılık geçişini** anlatır. Yeni özellik eklenmedi;
 > yalnızca cihazda test edildi, bulunan hatalar düzeltildi ve test edilmeyenler açıkça yazıldı.
 > Buradaki hiçbir madde "denenmediği hâlde geçti" olarak işaretlenmemiştir.
+>
+> **Güncel sürüm notu (2026-11-24):** Bu belge V1.1/V1.2 geçmişinin kaydıdır; cihazda kurulu
+> sürüm artık **1.2.1 (versionCode 4)**. Aşağıdaki eski ölçümler dönemine aittir. V1.2.1 denetimi
+> birkaç iddiayı düzeltmiştir — özellikle "boşta CPU ≈ %2,1" yanlıştı (gerçek: 12 fps'te %14,
+> onarım sonrası 8 fps'te %6; efekt kapalıyken %0,4). Güncel doğrulama ve ölçümler için
+> **`ORBIT_PERSONAL_USE_FINAL_AUDIT.md`**, değişiklikler için `CHANGELOG.md`.
 
 Cihaz: **Samsung Galaxy S20 FE (SM-G780G)**, Android 13 (API 33), 1080×2400, 480 dpi,
 seri: `ORBIT_SERIAL` ortam değişkeni. Emülatör kullanılmadı. Tüm testler fiziksel cihazda yapıldı.
@@ -272,7 +278,7 @@ değişiklikler, reddedilen deneyler, sınırlar).
 
 Özet (SM-G780G, API 33, 1080×2400, 120 Hz, `user` yapısı):
 
-* **Boşta yeniden çizim**: 2391 kare/20 s (≈120 fps) → **243 kare/20 s (≈12 fps)**. Sebep
+* **Boşta yeniden çizim**: 2391 kare/20 s (≈120 fps) → **243 kare/20 s (≈12 fps)** (1.2.1'de 8 fps'e indirildi; bkz. denetim raporu §4.1). Sebep
   `rememberInfiniteTransition`'ın her ekran karesinde değer üretmesiydi; yerine 83 ms'lik ortak
   `LocalAmbientClock` geldi ve nabız yalnız `graphicsLayer`/`drawWithCache` içinde okunuyor.
 * **Tam ekran vektör arka plan** (kare başına 5,7–6,2 ms GPU) bir kez bitmap'e raster ediliyor;
@@ -319,7 +325,7 @@ Panelin ikon hattı yeniden yazıldı: ikonlar artık `LauncherUiState` kopyası
 `IconStore` (`SnapshotStateMap`) içinde tutuluyor (bir ikon gelince yalnızca o satır yeniden
 besteleniyor), istekler `IconRequestQueue` öncelik kuyruğundan geçiyor (görünür → komşu → arka
 plan, tekilleştirme ve öncelik yükseltme), çözümleme `IconLoader` içinde 4 iş parçacığında yapılıp
-ana iş parçacığında 8 ms'lik döngüyle yayınlanıyor, ve `IconDiskCache` (WebP) sayesinde ikinci
+ana iş parçacığında (1.2.1'den itibaren **olay güdümlü**, iş gelince 8 ms'lik pencereyle) yayınlanıyor, ve `IconDiskCache` (WebP) sayesinde ikinci
 açılışlar diskten besleniyor. Açılıştan 1,5 s sonra listenin tamamı arka planda ısıtıldığı için
 hızlı kaydırmada ikon yer tutucusu kalmıyor.
 
@@ -377,6 +383,27 @@ V1.1 mimarisi korunarak denetim hataları onarıldı; sıfırdan yeniden yazılm
 - **P3:** onboarding hydration bekliyor, modal dışarıya dokunuş geçirmez; kapalı panel a11y ağacından çıkıyor; saat/animasyon/tema düzeltmeleri; 48 dp hedefler.
 - **P4:** widget genişliği gerçek ekran ölçüsü, `key(id)`, yalnızca boyutu değişince `updateSize`; bağlanmayan widget kaydedilmiyor.
 
-Ölçümler (S20 FE, release v1.2): birim testleri **106/106**, lint **0 hata**, soğuk açılış `am start -W` 692–775 ms, boşta CPU ≈ %2,1 (ekran açık), ekran kapalıyken boş döngü yok, boşta PSS ≈ 153 MB. Reboot sonrası favoriler/dock/yuva sayısı/duvar kağıdı korundu. Detay ve test matrisi: `ORBIT_PERSONAL_USE_REPAIR_REPORT.md`.
+Ölçümler (S20 FE, release v1.2 → **v1.2.1**): birim testleri **106/106**, lint **0 hata**, soğuk açılış `am start -W` 200–219 ms (v1.2.1; v1.2'de aynı metrik 692–775 ms), boşta CPU **≈ %6** (v1.2.1, 8 fps ortam saati; v1.2'de 12 fps'te ≈ %14 — bu raporda yazılan "%2,1" hiçbir ölçümle doğrulanmadı ve yanlıştı), ortam efekti kapalıyken **%0,4**, ekran kapalıyken boş döngü yok, boşta PSS ≈ 127 MB. Reboot sonrası favoriler/dock/yuva sayısı/duvar kağıdı korundu. Detay ve test matrisi: `ORBIT_PERSONAL_USE_REPAIR_REPORT.md`; güncel denetim: `ORBIT_PERSONAL_USE_FINAL_AUDIT.md`.
 
-APK’lar: `apk/ORBIT_Launcher_v1.2_repair_release.apk` (günlük kullanım) ve `apk/ORBIT_Launcher_v1.2_repair_debug.apk` (geliştirme).
+APK’lar: `apk/ORBIT_Launcher_v1.2.1_audit_release.apk` (günlük kullanım) ve `apk/ORBIT_Launcher_v1.2.1_audit_debug.apk` (geliştirme). Önceki `apk/ORBIT_Launcher_v1.2_repair_*.apk` dosyaları arşiv olarak yerinde duruyor.
+
+## V1.2.1 denetim eki (2026-11-24)
+
+V1.2'nin iddiaları kaynak ve kurulu APK üzerinden doğrulandı; üç gerçek hata onarıldı:
+
+1. **Boşta pil** — ortam darbesi `withFrameNanos` ile ekran yenileme hızında çalışıyordu. `delay`
+   tabanlı saate geçildi, aralık 83 → 125 ms (12 → 8 fps). Release boşta CPU **%14 → %6**
+   (20 s, 162 kare); efekt kapalıyken **%0,4**.
+2. **İkon çözücü havuzu** — uyandırma konflate kanal üzerinden tek alıcıya gidiyordu; 4 çözücü
+   patlama anında 1 gibi çalışıyordu. Sayaç tabanlı yayın uyandırması: soğuk ısıtmada t=2 s'de
+   **91 → 185** ikon, ısıtma ~1 s daha erken bitiyor.
+3. **Erişilebilirlik** — dock yuvası ve ayar satırları aynı etiketi iki düğüm olarak sunuyordu.
+   Dock `clearAndSetSemantics`, ayar satırları `mergeDescendants`: dock'ta 2 uygulama için
+   **4 → 2** düğüm.
+
+Ayrıca dokümantasyon yanlışları düzeltildi ("8 ms'lik yayın döngüsü" → olay güdümlü; "80/80" →
+106/106; ölçüm metrikleri etiketlendi) ve `versionCode 3 → 4` / `versionName 1.2 → 1.2.1` yapıldı.
+Cihazda: HOME rolü korunuyor, veriler (favori, tema, yörünge sırası) sağlam, **gerçek reboot**
+sonrası ORBIT otomatik geri dönüyor, release APK'da debug sınıfı ve `SET_WALLPAPER` yok.
+Doğrulanamayanlar: parmakla dock sürükleme, TalkBack seslendirmesi, iş profili, yatay/portre,
+widget kartı (cihazda widget yok). Ayrıntı: `ORBIT_PERSONAL_USE_FINAL_AUDIT.md`.

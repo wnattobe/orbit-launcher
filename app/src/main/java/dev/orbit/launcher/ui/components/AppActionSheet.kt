@@ -169,7 +169,8 @@ private fun ActionRow(action: SheetAction) {
             .height(52.dp)
             .clickable(onClickLabel = action.label, onClick = action.onClick)
             .padding(horizontal = 22.dp)
-            .semantics {
+            // Merged so the action text is not exposed as a second node with the same name.
+            .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = action.label
             },

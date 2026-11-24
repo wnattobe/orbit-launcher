@@ -1,6 +1,6 @@
 # ORBIT Launcher — Özellik Kataloğu
 
-`dev.orbit.launcher` · sürüm **1.2** (`versionCode 3`) · minSdk 26 (Android 8.0) · targetSdk 35
+`dev.orbit.launcher` · sürüm **1.2.1** (`versionCode 4`) · minSdk 26 (Android 8.0) · targetSdk 35
 Kotlin + Jetpack Compose + Material 3 · tek aktivite · ağ erişimi yok
 
 Bu belge **ne var, ne yok** sorusunun tek kaynağıdır. Her satır koddaki karşılığıyla yazıldı;
@@ -95,7 +95,7 @@ listenin sonundadır.
 | Duvar kağıdı hiç yoksa | ✅ | Kendi gradyanı + `NEUTRAL` palete düşer |
 | Özel vurgu rengi | ✅ | Tek renk seçilir, ikincil/üçüncül tonlar türetilir |
 | Efekt anahtarları | ✅ | Halka neon ışıması · ikon giriş animasyonu · ortam (nefes) animasyonu · basış geri bildirimi |
-| Cam yüzeyler + ışıma | ✅ | Tek seferlik raster'lanmış arka plan (2 blit/kare), 12 fps ortak saat |
+| Cam yüzeyler + ışıma | ✅ | Tek seferlik raster'lanmış arka plan (2 blit/kare), 8 fps ortak saat (1.2.1) |
 | Gerçek duvar kağıdı | ✅ | `windowShowWallpaper` + şeffaf pencere + `FLAG_SHOW_WALLPAPER`; ORBIT duvar kağıdını kopyalamaz/ayarlamaz |
 | Kontrast | ✅ | Panel %80–86 opak; cam yüzeyler ve dikey scrim okunabilirliği korur |
 
@@ -161,7 +161,8 @@ Release derlemesi, aksi belirtilmedikçe.
 | Panel açılışı | p50 **5,46 ms**, p90 9,54 ms, framework jank **0** |
 | Panel kapanışı | jank medyanı **%3,66**, p50 6,0 ms |
 | Soğuk açılış | **181 ms** (medyan, 5 ölçüm) |
-| Boşta | Sonsuz animasyon yok; ortak ortam saati 12 fps, kare p50 **10,6 ms**, jank %4,9 |
+| Boşta | Sonsuz animasyon yok; ortak ortam saati **8 fps** (162 kare / 20 s), kare p50 ~10 ms |
+| Boşta CPU (release, 20 s) | **1260 ms ≈ %6** bir çekirdek; ortam efekti kapalıyken 80 ms **≈ %0,4** (ölçüldü, 1.2.1) |
 | PSS — panel açık | **123,2 MB** |
 | PSS — boşta (panel kullanıldıktan sonra) | **127,1 MB** |
 | PSS — tam gezinme zirvesi | 171,5 MB |
@@ -175,7 +176,7 @@ Release derlemesi, aksi belirtilmedikçe.
 | `IconProfile` | İki çözünürlük profili: kadran/dock **72 dp**, panel **40 dp + %10 fazla örnekleme**; anahtar `paket/etkinlik#profil` |
 | `IconStore` | Görünür ikonların tek sahibi; profil başına `SnapshotStateMap` (kadran 48, panel 300) — bir ikon gelince yalnız o satır bestelenir |
 | `IconRequestQueue` | Öncelik kuyruğu: görünür → **fling iniş bölgesi** → komşu → arka plan; tekilleştirme, öncelik yükseltme, iptal |
-| `IconLoader` | 4 çözücü iş parçacığı + ana iş parçacığında 8 ms'lik birleşik yayın döngüsü |
+| `IconLoader` | 4 çözücü iş parçacığı + **olay güdümlü** birleşik yayın: iş kuyruğa girince tüm boş çözücüler yayınla uyarılır, 8 ms'lik pencere yalnızca gerçek iş varken çalışır |
 | `IconDiskCache` | WebP disk önbelleği (`cacheDir/launcher-icons`), dosya adı paket + boyut + `lastUpdateTime`; 400 dosya / 8 MB |
 | `IconRepository` | Bellek (24 MB LruCache) → disk → sistem sırası; profil duyarlı çözümleme |
 | `FlingPredictor` | Hız → iniş satırı tahmini (≈1 ekran), tek yönlü `Tracker`, spekülatif iptal |
@@ -203,6 +204,9 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 * 60 Hz davranışı ölçülmedi; tüm sayılar 120 Hz'de alındı.
 * Hızlı fling'de ön yükleme penceresini aşan sıçramalar hâlâ bekleme yaratabilir; A–Z ile uzak atlama tahmin edilmiyor (p90 **184 ms**).
 * Baseline profile (macrobenchmark modülü) eklenmedi — açılış 181 ms'de kaldı.
+* **Parmakla dock sürükleme** otomasyonla yeniden doğrulanamadı (`adb input` tek kesintisiz bas-tut-sür-bırak akışı üretemiyor); uzun basma ve ayarlardan sıralama doğrulandı.
+* **TalkBack seslendirmesi** dinlenmedi: semantik ağacı dökümde doğrulandı (etiket, rol, yinelenen düğümler kaldırıldı, 48 dp), odak sırası/telaffuz doğrulanmadı.
+* **Widget'lar**: bu cihazda yapılandırılmış widget yok; widget kartı kurulmadı/geri yüklenmedi (önceki sürümde gerçek reboot ile doğrulanmıştı).
 * TalkBack'in kendi çökmeleri (`Controller's expected state`) ORBIT'e ait değil.
 
 ## 16. Belgeler
@@ -213,6 +217,8 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 | `FEATURES.md` | Bu katalog: ne var, ne yok |
 | `ORBIT_LAUNCHER_V1_1_DELIVERY_REPORT.md` | V1.1 teslimat raporu ve sonraki geçişlerin özeti |
 | `ORBIT_PERSONAL_USE_REPAIR_REPORT.md` | V1.2 onarım raporu (güvenlik, pil, cihaz testleri) |
+| `ORBIT_PERSONAL_USE_FINAL_AUDIT.md` | V1.2.1 denetim raporu (doğrulama, 3 onarım, ölçümler, sınırlar) |
+| `CHANGELOG.md` | Sürüm sürüm değişiklik listesi |
 | `ORBIT_LAUNCHER_V1_1_PERFORMANCE_REPORT.md` | Performans geçişi (açılış, panel, boşta, bellek) |
 | `ORBIT_LAUNCHER_WALLPAPER_HOME_FIX_REPORT.md` | Duvar kağıdı + varsayılan ana ekran düzeltmesi |
 | `ORBIT_LAUNCHER_APP_PANEL_FLUIDITY_REPORT.md` | Panel akıcılığı (ikon hattı geçişi) |
@@ -225,4 +231,5 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 | **1.0** | Orbit ana ekran, Niagara paneli, gerçek keşif/başlatma, favoriler, gizli, arama, Türkçe sıralama, A–Z, DataStore |
 | **1.1** | Uyarlanabilir kadran + canlı önizleme, duvar kağıdı uyumlu 8 tema, dock (3–5), gerçek widget'lar, animasyon ayarları, 9 bölümlü ayarlar, akıllı yerleşim (`HYBRID` varsayılan), HOME rolü akışı, gerçek duvar kağıdı |
 | **1.1 + geçişler** | Performans (açılış 285 ms, panel 112–118 fps, boşta 12 fps), duvar kağıdı/varsayılan ana ekran, panel akıcılığı (ikon hattı), ikon bellek + fling tahmini (boşta 127 MB, yer tutucu 0) |
+| **1.2.1 (denetim)** | V1.2'nin bağımsız doğrulaması + 3 gerçek hata onarımı: boşta pil (%14 → %6 CPU, 8 fps), ikon çözücü yayını (t=2 s'de 91 → 185 ısınmış ikon), dock/ayar erişilebilirlik düğümleri (4 → 2). Doküman yanlışlıkları giderildi (8 ms döngü → olay güdümlü, 80/80 → 106/106). Test: 106/106 birim, lint 0 hata, gerçek reboot sonrası veri korunuyor |
 | **1.2 (onarım)** | Güvenlik sertleştirmesi (debug problar release’ten yok), favori veri kaybı giderildi (12+ favori), yuva sayısı 5–10 anında/kalıcı, gerçek açılış sayacı + Usage Access düzeltmesi, dock yarışı/sürükleme/a11y, tam aranabilir seçiciler (limit yok), API 26 koruması, canlı duvar kağıdı algısı, IconLoader boş döngüsü kaldırıldı (olay güdümlü), saat dakika bazlı, IconRepository eşzamanlılık + geçersiz kılma, atomik disk önbelleği, widget genişliği/anahtarları, 48 dp dokunma hedefleri. Test: 106/106 birim, cihazda uçtan uca doğrulandı |

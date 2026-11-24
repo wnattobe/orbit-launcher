@@ -234,7 +234,9 @@ private fun HubRow(route: SettingsRoute, onClick: () -> Unit) {
             .fillMaxWidth()
             .background(palette.glass, shape)
             .border(1.dp, palette.primary.copy(alpha = 0.16f), shape)
-            .semantics {
+            // mergeDescendants so the title/subtitle texts do not also appear as separate
+            // nodes: the row is one button with one name for a screen reader.
+            .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = route.title
             }

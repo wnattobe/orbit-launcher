@@ -138,7 +138,7 @@ fun DockSection(
         Spacer(Modifier.height(12.dp))
         SettingsCard(
             title = "Uygulama ekle",
-            subtitle = "Tüm uygulamalar arasından arayın;ilk ${OrbitSettings.DOCK_MAX_SLOTS} tanesi yuva alır.",
+            subtitle = "Tüm uygulamalar arasından arayın; ilk ${OrbitSettings.DOCK_MAX_SLOTS} tanesi yuva alır.",
         ) {
             Box(
                 modifier = Modifier

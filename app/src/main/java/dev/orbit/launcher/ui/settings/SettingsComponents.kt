@@ -279,7 +279,10 @@ private fun OptionChip(
                 if (isSelected) Color.Transparent else palette.primary.copy(alpha = 0.2f),
                 shape,
             )
-            .semantics {
+            // mergeDescendants: the chip's own Text is a second node with the same label
+            // otherwise, so a screen reader announced and focused every option twice
+            // (measured in the accessibility dump: "Orijinal", "Orijinal").
+            .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = label
             }

@@ -32,10 +32,11 @@ class IconRepository(context: Context) {
     private val packageManager = appContext.packageManager
     private val diskCache by lazy { IconDiskCache(appContext) }
 
-    // The cache is bounded by bytes, not by entry count. 32 MB holds roughly 170 icons at the
-    // current size (216 px, 186 KB each), which is more than this device's app count, so a
-    // fully warmed launcher keeps every icon resident and a scroll can never go back to a
-    // letter placeholder. The byte bound still applies on devices with more apps.
+    // The cache is bounded by bytes, not by entry count (CACHE_BYTES below). At the current
+    // sizes it holds the dial/dock set at 72 dp plus ~215 panel icons at 44 dp, which covers
+    // this device's whole app list, so a warmed launcher keeps every icon resident and a scroll
+    // can never go back to a letter placeholder. The byte bound still applies on devices with
+    // more apps.
     private val cache = object : LruCache<String, ImageBitmap>(CACHE_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             value.width * value.height * 4

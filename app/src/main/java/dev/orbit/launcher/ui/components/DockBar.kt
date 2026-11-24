@@ -29,10 +29,10 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.zIndex
@@ -164,7 +164,13 @@ fun DockBar(
                             }
                             // TalkBack: the pointer gesture above is invisible to a screen
                             // reader, so the slot also exposes a button action.
-                            .semantics {
+                            //
+                            // clearAndSetSemantics, not semantics: the tile inside already
+                            // publishes its own "label + role=Button" node, so a plain
+                            // semantics block left TWO identical buttons per slot (measured in
+                            // the accessibility dump: "Chrome Beta" twice per dock app), and a
+                            // screen reader read and focused every app twice.
+                            .clearAndSetSemantics {
                                 role = Role.Button
                                 contentDescription = app.label
                                 onClick(label = "${app.label} uygulamasını aç") {
