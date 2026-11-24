@@ -1,5 +1,7 @@
 package dev.orbit.launcher.ui.components
 
+import dev.orbit.launcher.BuildConfig
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -67,7 +69,7 @@ fun OrbitDial(
     onCenterClick: () -> Unit = {},
     onCenterLongClick: () -> Unit = {},
 ) {
-    RecomposeProbe.tick("OrbitDial")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("OrbitDial")
     val palette = OrbitThemeTokens.palette
     val density = LocalDensity.current
     val entrance = remember { Animatable(if (entranceEnabled) 0f else 1f) }

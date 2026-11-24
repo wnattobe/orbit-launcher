@@ -1,5 +1,7 @@
 package dev.orbit.launcher.ui.components
 
+import dev.orbit.launcher.BuildConfig
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -194,7 +196,7 @@ fun DrawerHandle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    RecomposeProbe.tick("DrawerHandle")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("DrawerHandle")
     val palette = OrbitThemeTokens.palette
     val shape = RoundedCornerShape(percent = 50)
     val interaction = remember { MutableInteractionSource() }

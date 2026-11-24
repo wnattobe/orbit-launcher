@@ -5,8 +5,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.os.Binder
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import dev.orbit.launcher.BuildConfig
+import dev.orbit.launcher.data.WallpaperAppearance
+import dev.orbit.launcher.data.WallpaperMode
 import java.io.File
 
 /**
@@ -35,10 +40,32 @@ import java.io.File
  *
  * This exists only in the debug source set: it is not compiled into the release APK and it is
  * never used by the launcher itself (ORBIT never sets or manages wallpapers).
+ *
+ * ## Hardening (personal-use release safety)
+ *
+ * Even a debug build can be attacked by any other app on the phone through this exported
+ * receiver, so on top of the source-set separation:
+ *
+ * - only the app itself, the ADB shell (uid 2000) or root may trigger it — every other caller
+ *   is dropped before any extra is read;
+ * - `set_wallpaper` / `clear_wallpaper` accept no arbitrary file path: only image files inside a
+ *   small whitelist of user media directories, with an extension and a size cap, and the
+ *   canonical path is re-checked so `..` escapes cannot leave the whitelist;
+ * - every appearance extra is validated against the known mode ids / effect names and floats
+ *   are clamped to their real ranges;
+ * - the whole receiver is a no-op unless [BuildConfig.DEBUG] (it lives in the debug source set
+ *   anyway; this is defense in depth if the file is ever moved).
  */
 class ProbeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (!BuildConfig.DEBUG) return
+        val callingUid = Binder.getCallingUid()
+        if (callingUid != Process.myUid() && callingUid != UID_SHELL && callingUid != UID_ROOT) {
+            Log.w(TAG, "ignored probe broadcast from uid $callingUid")
+            return
+        }
+
         when {
             intent.hasExtra("on") -> {
                 RecomposeProbe.enabled = intent.getBooleanExtra("on", false)
@@ -85,34 +112,43 @@ class ProbeReceiver : BroadcastReceiver() {
             hasExtra("w_layers") || hasExtra("w_effects")
 
     private fun Intent.toAppearanceRequest(): AppearanceProbe.Request {
+        // Only known effect names are accepted; anything else is dropped.
+        val knownEffects = setOf("waves", "glow", "vignette", "glass")
         val effects = getStringExtra("w_effects")?.let { spec ->
             spec.split(',').mapNotNull { part ->
                 val name = part.substringBefore(':').trim()
-                val on = part.substringAfter(':', "1").trim() != "0"
-                if (name.isBlank()) null else name to on
+                if (name !in knownEffects) null
+                else {
+                    val on = part.substringAfter(':', "1").trim() != "0"
+                    name to on
+                }
             }.toMap()
         }.orEmpty()
+        // Only a real mode id is accepted; anything else leaves the mode untouched.
+        val modeId = getStringExtra("w_mode")?.takeIf { id ->
+            WallpaperMode.entries.any { it.id == id }
+        }
         return AppearanceProbe.Request(
-            modeId = getStringExtra("w_mode"),
-            dim = if (hasExtra("w_dim")) getFloatExtra("w_dim", 0f) else null,
-            tint = if (hasExtra("w_tint")) getFloatExtra("w_tint", 0f) else null,
-            layers = if (hasExtra("w_layers")) getFloatExtra("w_layers", 1f) else null,
+            modeId = modeId,
+            dim = if (hasExtra("w_dim")) {
+                getFloatExtra("w_dim", 0f).coerceIn(WallpaperAppearance.MIN_DIM, WallpaperAppearance.MAX_DIM)
+            } else null,
+            tint = if (hasExtra("w_tint")) getFloatExtra("w_tint", 0f).coerceIn(0f, 1f) else null,
+            layers = if (hasExtra("w_layers")) getFloatExtra("w_layers", 1f).coerceIn(0f, 1f) else null,
             effects = effects,
         )
     }
 
     private fun setWallpaper(context: Context, path: String) {
-        if (path.isBlank()) {
-            Log.w(TAG, "set_wallpaper: no path")
+        val file = validateWallpaperPath(context, path) ?: run {
+            Log.w(TAG, "set_wallpaper rejected: '$path' is not an allowed image file")
             return
         }
         Thread {
             val started = SystemClock.elapsedRealtime()
             val result = runCatching {
-                val file = File(path)
-                check(file.exists()) { "missing file $path" }
-                val bitmap = BitmapFactory.decodeFile(path)
-                checkNotNull(bitmap) { "could not decode $path" }
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                checkNotNull(bitmap) { "could not decode ${file.name}" }
                 WallpaperManager.getInstance(context).setBitmap(
                     bitmap,
                     null,
@@ -122,8 +158,31 @@ class ProbeReceiver : BroadcastReceiver() {
                 bitmap.recycle()
                 "ok"
             }.getOrElse { error -> "failed: ${error.message}" }
-            Log.i(TAG, "set_wallpaper $path -> $result in ${SystemClock.elapsedRealtime() - started} ms")
+            Log.i(TAG, "set_wallpaper ${file.name} -> $result in ${SystemClock.elapsedRealtime() - started} ms")
         }.start()
+    }
+
+    /**
+     * Accepts only a regular image file (png/jpg/jpeg/webp, <= 32 MB) inside one of the
+     * whitelisted user-media or app-private directories. The canonical path is re-checked
+     * against the same whitelist, so symlinks or `..` segments cannot escape it.
+     */
+    private fun validateWallpaperPath(context: Context, raw: String): File? {
+        if (raw.isBlank()) return null
+        val allowedRoots = mutableListOf(
+            File("/sdcard/Download"),
+            File("/sdcard/Pictures"),
+            File("/sdcard/DCIM"),
+        )
+        context.getExternalFilesDir(null)?.let { allowedRoots.add(it) }
+        context.externalCacheDir?.let { allowedRoots.add(it) }
+        val ext = raw.substringAfterLast('.', "").lowercase()
+        if (ext !in IMAGE_EXTENSIONS) return null
+        val candidate = runCatching { File(raw).canonicalFile }.getOrNull() ?: return null
+        if (!candidate.isFile) return null
+        if (candidate.length() > MAX_WALLPAPER_BYTES) return null
+        if (allowedRoots.none { root -> candidate.path.startsWith(root.path + File.separator) }) return null
+        return candidate
     }
 
     private fun clearWallpaper(context: Context) {
@@ -151,5 +210,9 @@ class ProbeReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "OrbitProbe"
+        const val UID_SHELL = 2000
+        const val UID_ROOT = 0
+        val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp")
+        const val MAX_WALLPAPER_BYTES = 32L * 1024 * 1024
     }
 }

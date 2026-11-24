@@ -1,5 +1,7 @@
 package dev.orbit.launcher.ui.screen
 
+import dev.orbit.launcher.BuildConfig
+
 import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -86,7 +88,7 @@ fun OrbitRoot(
     viewModel: LauncherViewModel,
     modifier: Modifier = Modifier,
 ) {
-    RecomposeProbe.tick("OrbitRoot")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("OrbitRoot")
     val settings = state.settings
     val panel = remember { OrbitPanelState() }
     val scope = rememberCoroutineScope()

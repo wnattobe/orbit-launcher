@@ -1,11 +1,12 @@
 import os
+import sys
 import re
 import subprocess
 import time
 
 
 def adb(*args, timeout=60):
-    SERIAL = os.environ.get("ORBIT_SERIAL", "RF8T31E6J1J")
+    SERIAL = os.environ.get("ORBIT_SERIAL") or sys.exit("Set ORBIT_SERIAL (no default serial is stored).")
     return subprocess.run(["adb", "-s", SERIAL] + list(args), capture_output=True, text=True,
                           timeout=timeout, encoding="utf-8", errors="replace")
 

@@ -1,5 +1,7 @@
 package dev.orbit.launcher.data
 
+import dev.orbit.launcher.BuildConfig
+
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
@@ -96,14 +98,16 @@ class IconRepository(context: Context) {
     private fun loadSized(entry: AppEntry, sizePx: Int, probeKey: String): ImageBitmap? {
         val cacheKey = "${entry.key}@$sizePx"
         cache.get(cacheKey)?.let {
-            IconProbe.cacheHit()
+            if (BuildConfig.DEBUG) IconProbe.cacheHit()
             return it
         }
-        IconProbe.cacheMiss()
-        val startedAt = IconProbe.decodeStart(probeKey)
+        if (BuildConfig.DEBUG) IconProbe.cacheMiss()
+        val startedAt = if (BuildConfig.DEBUG) IconProbe.decodeStart(probeKey) else 0L
         val stamp = stamp(entry.packageName)
         val cached = runCatching { diskCache.read(entry.key, sizePx, stamp) }.getOrNull()
-        if (cached != null) IconProbe.diskHit() else IconProbe.diskMiss()
+        if (BuildConfig.DEBUG) {
+            if (cached != null) IconProbe.diskHit() else IconProbe.diskMiss()
+        }
         val bitmap = if (cached != null) {
             cached.asImageBitmap()
         } else {
@@ -112,7 +116,7 @@ class IconRepository(context: Context) {
                 .getOrNull()
                 ?.also { rendered -> writeToDisk(entry.key, sizePx, stamp, rendered) }
         }
-        IconProbe.decodeEnd(probeKey, startedAt)
+        if (BuildConfig.DEBUG) IconProbe.decodeEnd(probeKey, startedAt)
         if (bitmap != null) cache.put(cacheKey, bitmap)
         return bitmap
     }

@@ -2,7 +2,7 @@
 # Functional checks against the connected device (Galaxy S20 FE, API 33).
 cd "$(dirname "$0")" || exit 1
 export MSYS_NO_PATHCONV=1
-SERIAL="${ORBIT_SERIAL:-RF8T31E6J1J}"
+SERIAL="${ORBIT_SERIAL:?Set ORBIT_SERIAL (no default serial is stored).}"
 adbs() { MSYS_NO_PATHCONV=1 adb -s "$SERIAL" "$@"; }
 
 dump() {

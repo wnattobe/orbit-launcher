@@ -1,5 +1,7 @@
 package dev.orbit.launcher.state
 
+import dev.orbit.launcher.BuildConfig
+
 import android.app.Application
 import android.app.WallpaperManager
 import android.app.role.RoleManager
@@ -117,13 +119,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         // Debug-only: lets the probe snapshot report how many bitmaps are resident per profile.
-        IconProbe.storeCounts = {
-            "home=${iconStore.count(IconProfile.HOME)} panel=${iconStore.count(IconProfile.PANEL)}"
+        // Guarded by a compile-time constant so R8 strips the probes from the release APK.
+        if (BuildConfig.DEBUG) {
+            IconProbe.storeCounts = {
+                "home=${iconStore.count(IconProfile.HOME)} panel=${iconStore.count(IconProfile.PANEL)}"
+            }
         }
         // Debug-only: scripted wallpaper-appearance changes for the device test matrix. The
         // receiver must go through the view model, because a second DataStore instance on the same
         // file would never show up in the flow the UI collects.
-        if (isDebuggable()) {
+        if (BuildConfig.DEBUG) {
             AppearanceProbe.apply = { request ->
                 request.modeId?.let { setWallpaperMode(WallpaperMode.fromId(it)) }
                 request.dim?.let { setWallpaperDim(it) }
@@ -287,7 +292,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     ) {
         iconLoader.requestAll(visible, IconProfile.PANEL, IconRequestQueue.VISIBLE)
         if (destination.isNotEmpty()) {
-            IconProbe.prediction(destination.size)
+            if (BuildConfig.DEBUG) IconProbe.prediction(destination.size)
             iconLoader.requestAll(destination, IconProfile.PANEL, IconRequestQueue.DESTINATION)
         }
         iconLoader.requestAll(nearby, IconProfile.PANEL, IconRequestQueue.NEARBY)
@@ -296,7 +301,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             // would delay the landing rows, so it is cancelled here.
             val keep = HashSet<String>(visible.size + destination.size + nearby.size)
             (visible + destination + nearby).forEach { keep.add(IconProfile.cacheKey(it.key, IconProfile.PANEL)) }
-            IconProbe.cancelled(iconLoader.dropOutside(keep))
+            val dropped = iconLoader.dropOutside(keep)
+            if (BuildConfig.DEBUG) IconProbe.cancelled(dropped)
         } else {
             iconLoader.requestAll(background, IconProfile.PANEL, IconRequestQueue.BACKGROUND)
         }
@@ -343,7 +349,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
-        AppearanceProbe.apply = null
+        if (BuildConfig.DEBUG) AppearanceProbe.apply = null
         repository.unregisterPackageChanges(packageCallback)
         iconLoader.stop()
         wallpaperHandle?.close()
@@ -362,7 +368,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 OrbitPalettes.forMode(settings.themeMode, seed, settings.customAccent)
             }
             _state.update { it.copy(palette = spec) }
-            if (isDebuggable()) {
+            if (BuildConfig.DEBUG) {
                 // Proof for the wallpaper-adaptive colour test: which palette the wallpaper produced.
                 Log.i(
                     TAG,
@@ -851,11 +857,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun dismissHomePrompt() {
         viewModelScope.launch { settingsRepository.setHomePromptDone(true) }
     }
-
-    /** Debug builds only: diagnostics must never run in the release APK. */
-    private fun isDebuggable(): Boolean =
-        (getApplication<Application>().applicationInfo.flags and
-            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     private fun currentHomeLabel(context: Context): String? {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

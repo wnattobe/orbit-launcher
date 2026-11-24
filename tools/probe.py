@@ -1,8 +1,9 @@
+import sys
 import re
 import subprocess
 import time
 
-SERIAL = "RF8T31E6J1J"
+SERIAL = os.environ.get("ORBIT_SERIAL") or sys.exit("Set ORBIT_SERIAL (no default serial is stored).")
 INTERFERER = "com.wallpaperstudio.app"
 APP = "dev.orbit.launcher"
 

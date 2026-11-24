@@ -6,7 +6,7 @@ import time
 sys.path.insert(0, "tools")
 from probe import adb, bounds_of, fg, tap, texts  # noqa: E402
 
-SERIAL = "RF8T31E6J1J"
+SERIAL = os.environ.get("ORBIT_SERIAL") or sys.exit("Set ORBIT_SERIAL (no default serial is stored).")
 OUT = "docs"
 
 

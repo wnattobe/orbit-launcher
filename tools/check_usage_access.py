@@ -16,7 +16,7 @@ def check(name, ok, detail=""):
 
 def shot(name):
     png = subprocess.run(
-        ["adb", "-s", "RF8T31E6J1J", "exec-out", "screencap", "-p"], capture_output=True
+        ["adb", "-s", os.environ.get("ORBIT_SERIAL") or sys.exit("Set ORBIT_SERIAL"), "exec-out", "screencap", "-p"], capture_output=True
     ).stdout
     with open(f"docs/{name}.png", "wb") as fh:
         fh.write(png)

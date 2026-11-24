@@ -1,5 +1,7 @@
 package dev.orbit.launcher.ui.screen
 
+import dev.orbit.launcher.BuildConfig
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,7 +65,7 @@ fun OrbitHomeScreen(
     modifier: Modifier = Modifier,
     openProgress: () -> Float = { 0f },
 ) {
-    RecomposeProbe.tick("OrbitHomeScreen")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("OrbitHomeScreen")
     val settings = state.settings
     BoxWithConstraints(
         modifier = modifier

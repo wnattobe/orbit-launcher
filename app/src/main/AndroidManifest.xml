@@ -14,6 +14,16 @@
       - Usage Access is a special user-granted app-op and is requested through Settings, never
         silently.
     -->
+    <!--
+      Usage Access (PACKAGE_USAGE_STATS) is a special appop: declaring it makes ORBIT
+      eligible to be listed in Settings > Usage Access; the user still grants it there.
+      Without this declaration the grant cannot stick. It grants no data by itself and
+      ORBIT keeps working (with its own launch history) when it is denied.
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedByAppOp" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -31,6 +41,15 @@
         android:theme="@style/Theme.OrbitLauncher"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="33">
+
+        <!--
+          Hard removal of the debug-only probe receiver from every manifest merge. The receiver
+          itself is declared only in src/debug/AndroidManifest.xml; this marker guarantees the
+          release APK can never contain it (and the SET_WALLPAPER permission that goes with it).
+        -->
+        <receiver
+            android:name=".debug.ProbeReceiver"
+            tools:node="remove" />
 
         <!--
           One activity, two filters:

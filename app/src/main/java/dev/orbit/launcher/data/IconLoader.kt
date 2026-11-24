@@ -1,5 +1,7 @@
 package dev.orbit.launcher.data
 
+import dev.orbit.launcher.BuildConfig
+
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.orbit.launcher.debug.IconProbe
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +54,7 @@ class IconLoader(
         for (app in apps) {
             if (has(app.key, profile)) continue
             if (queue.enqueue(app, profile, priority)) {
-                IconProbe.request(IconProfile.cacheKey(app.key, profile))
+                if (BuildConfig.DEBUG) IconProbe.request(IconProfile.cacheKey(app.key, profile))
                 added = true
             }
         }
@@ -123,7 +125,7 @@ class IconLoader(
                 store.put(key, icon, profile)
                 keys += IconProfile.cacheKey(key, profile)
             }
-            if (keys.isNotEmpty()) IconProbe.publish(keys)
+            if (keys.isNotEmpty() && BuildConfig.DEBUG) IconProbe.publish(keys)
         }
     }
 
@@ -137,7 +139,7 @@ class IconLoader(
         for ((key, profile, icon) in batch) {
             if (!has(key, profile)) store.put(key, icon, profile)
         }
-        if (batch.isNotEmpty()) {
+        if (batch.isNotEmpty() && BuildConfig.DEBUG) {
             IconProbe.publish(batch.map { IconProfile.cacheKey(it.first, it.second) })
         }
     }

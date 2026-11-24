@@ -1,5 +1,7 @@
 package dev.orbit.launcher.ui.components
 
+import dev.orbit.launcher.BuildConfig
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -57,7 +59,7 @@ fun AppIconTile(
     modifier: Modifier = Modifier,
     tint: Color = OrbitThemeTokens.palette.primary,
 ) {
-    RecomposeProbe.tick("AppIconTile")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("AppIconTile")
     val palette = OrbitThemeTokens.palette
     val shape = RoundedCornerShape(corner)
     // A short fade instead of a hard swap. It reads the animated value only inside graphicsLayer

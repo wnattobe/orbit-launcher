@@ -25,7 +25,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-SERIAL = os.environ.get("ORBIT_SERIAL", "RF8T31E6J1J")
+SERIAL = os.environ.get("ORBIT_SERIAL") or sys.exit("Set ORBIT_SERIAL (no default serial is stored).")
 PKG = "dev.orbit.launcher"
 ACT = f"{PKG}/.MainActivity"
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "perf")

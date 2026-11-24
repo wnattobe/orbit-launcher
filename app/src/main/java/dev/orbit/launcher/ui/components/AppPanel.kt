@@ -1,5 +1,7 @@
 package dev.orbit.launcher.ui.components
 
+import dev.orbit.launcher.BuildConfig
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,7 +132,7 @@ fun AppPanel(
     searchFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
-    RecomposeProbe.tick("AppPanel")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("AppPanel")
     val shape = RoundedCornerShape(
         topStart = OrbitDimens.PanelCorner,
         bottomStart = OrbitDimens.PanelCorner,
@@ -392,7 +394,7 @@ private fun PanelList(
                                 val icon = state.icons.panelIcon(item.app.key)
                                 // Measurement hook only: records when this row became visible so
                                 // the probe can report how long its icon took to arrive.
-                                if (icon == null) {
+                                if (icon == null && BuildConfig.DEBUG) {
                                     IconProbe.demand(
                                         IconProfile.cacheKey(item.app.key, IconProfile.PANEL),
                                     )
@@ -428,7 +430,7 @@ private fun PanelList(
 
 @Composable
 private fun LetterHeader(letter: String) {
-    RecomposeProbe.tick("LetterHeader")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("LetterHeader")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -464,7 +466,7 @@ private fun AppRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    RecomposeProbe.tick("AppRow")
+    if (BuildConfig.DEBUG) RecomposeProbe.tick("AppRow")
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier

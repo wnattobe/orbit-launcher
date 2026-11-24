@@ -31,7 +31,7 @@ import subprocess
 import sys
 import time
 
-SERIAL = os.environ.get("ORBIT_SERIAL", "RF8T31E6J1J")
+SERIAL = os.environ.get("ORBIT_SERIAL") or sys.exit("Set ORBIT_SERIAL (no default serial is stored).")
 PKG = "dev.orbit.launcher"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PERF = os.path.join(ROOT, "perf")
