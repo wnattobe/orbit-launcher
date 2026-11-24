@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ import dev.orbit.launcher.data.IconProfile
 import dev.orbit.launcher.data.OrbitSettings
 import dev.orbit.launcher.domain.OrbitGeometryConfig
 import dev.orbit.launcher.domain.OrbitLayout
+import dev.orbit.launcher.domain.OrbitRanker
 import dev.orbit.launcher.domain.PlacementMode
 import dev.orbit.launcher.domain.SlotSource
 import dev.orbit.launcher.domain.ThemeMode
@@ -58,6 +60,7 @@ import dev.orbit.launcher.state.LauncherViewModel
 import dev.orbit.launcher.ui.components.AppIconTile
 import dev.orbit.launcher.ui.components.OrbitDial
 import dev.orbit.launcher.ui.theme.OrbitColors
+import dev.orbit.launcher.ui.theme.OrbitDimens
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
 import kotlin.math.roundToInt
 
@@ -368,7 +371,7 @@ private fun Swatch(name: String, argb: Int, selected: Boolean, onClick: () -> Un
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .background(Color(argb), CircleShape)
                 .border(
                     width = if (selected) 3.dp else 1.dp,
@@ -582,7 +585,8 @@ private fun AppsSection(
                             runCatching { context.startActivity(viewModel.usageAccessIntent()) }
                                 .onFailure { viewModel.postMessage("Kullanım erişimi ayarları açılamadı.") }
                         }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = if (state.usageAccessGranted) "Erişim ayarları" else "Kullanım erişimi ver",
@@ -595,7 +599,8 @@ private fun AppsSection(
                         .background(palette.glass, RoundedCornerShape(percent = 50))
                         .border(1.dp, palette.primary.copy(alpha = 0.2f), RoundedCornerShape(percent = 50))
                         .clickable { viewModel.refreshOrbitNow() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = "Yenile",
@@ -627,22 +632,14 @@ private fun AppsSection(
                     canMoveDown = slot.source == SlotSource.FAVORITE &&
                         favoriteIndex in 0 until state.favorites.lastIndex,
                     onUp = {
-                        val favorites = state.favorites.toMutableList()
-                        val current = favorites.indexOf(slot.key)
-                        if (current > 0) {
-                            val moved = favorites.removeAt(current)
-                            favorites.add(current - 1, moved)
-                            viewModel.setFavoriteOrder(favorites)
-                        }
+                        viewModel.setFavoriteOrder(
+                            OrbitRanker.moveFavorite(state.favorites, slot.key, -1),
+                        )
                     },
                     onDown = {
-                        val favorites = state.favorites.toMutableList()
-                        val current = favorites.indexOf(slot.key)
-                        if (current in 0 until favorites.lastIndex) {
-                            val moved = favorites.removeAt(current)
-                            favorites.add(current + 1, moved)
-                            viewModel.setFavoriteOrder(favorites)
-                        }
+                        viewModel.setFavoriteOrder(
+                            OrbitRanker.moveFavorite(state.favorites, slot.key, +1),
+                        )
                     },
                     onRemove = { viewModel.setFavorite(app, false) },
                 )
@@ -654,7 +651,8 @@ private fun AppsSection(
                     modifier = Modifier
                         .background(palette.selectedChip, RoundedCornerShape(percent = 50))
                         .clickable { pickerOpen = true }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = "Uygulama seç",
@@ -667,7 +665,8 @@ private fun AppsSection(
                         .background(palette.glass, RoundedCornerShape(percent = 50))
                         .border(1.dp, palette.primary.copy(alpha = 0.2f), RoundedCornerShape(percent = 50))
                         .clickable { viewModel.resetToAutomaticPlacement() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = "Otomatik yerleşime dön",
@@ -693,7 +692,8 @@ private fun AppsSection(
                 modifier = Modifier
                     .background(palette.selectedChip, RoundedCornerShape(percent = 50))
                     .clickable { dockPickerOpen = true }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
             ) {
                 Text(
                     text = "Uygulama seç",
@@ -782,20 +782,31 @@ private fun SlotRow(
 @Composable
 private fun MiniAction(label: String, enabled: Boolean, onClick: () -> Unit) {
     val palette = OrbitThemeTokens.palette
+    // 48 dp touch target with the 28 dp visual circle inside it.
     Box(
         modifier = Modifier
-            .size(28.dp)
-            .background(
-                OrbitColors.Glass.copy(alpha = if (enabled) 0.4f else 0.15f),
-                CircleShape,
-            )
+            .size(OrbitDimens.MinTouchTarget)
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) palette.highlight else OrbitColors.TextMuted,
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .background(
+                    OrbitColors.Glass.copy(alpha = if (enabled) 0.4f else 0.15f),
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) palette.highlight else OrbitColors.TextMuted,
+            )
+        }
     }
 }

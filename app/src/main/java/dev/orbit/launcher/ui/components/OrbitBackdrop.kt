@@ -81,6 +81,7 @@ fun OrbitBackdrop(
             overWallpaper = overWallpaper,
             waves = look.waves,
             glowOn = look.glow,
+            density = density,
         )
 
         // Resolved per composition, applied per frame as a blit alpha.
@@ -92,8 +93,8 @@ fun OrbitBackdrop(
         // The shade layer (colour tint + darkening + vignette) is composited offscreen at 1/6
         // resolution and reused across frames. Its two slider alphas are baked in only when they
         // change — that is 288 kB of pixels, never the full-screen frame.
-        val shade = remember(widthPx, heightPx, palette, overWallpaper) {
-            ShadeLayer(widthPx, heightPx, palette, overWallpaper)
+        val shade = remember(widthPx, heightPx, palette, overWallpaper, density) {
+            ShadeLayer(widthPx, heightPx, palette, overWallpaper, density)
         }
 
         val drawable = art
@@ -148,12 +149,15 @@ private class ShadeLayer(
     heightPx: Int,
     private val palette: OrbitPalette,
     private val overWallpaper: Boolean,
+    density: Density,
 ) {
     private val width = (widthPx / SHADE_SCALE).coerceAtLeast(8)
     private val height = (heightPx / SHADE_SCALE).coerceAtLeast(8)
     val bitmap: ImageBitmap = ImageBitmap(width, height, ImageBitmapConfig.Argb8888, hasAlpha = true)
     private val scope = CanvasDrawScope()
     private var builtKey = Long.MIN_VALUE
+    // The real display density, so dp-sized strokes scale correctly on every screen.
+    private val drawDensity = Density(density.density, density.fontScale)
 
     fun ensure(tintAlpha: Float, dimAlpha: Float, vignetteAlpha: Float) {
         // Quantised to 1/256 so tiny slider jitter cannot trigger a redraw of the same picture.
@@ -163,7 +167,7 @@ private class ShadeLayer(
         val w = width.toFloat()
         val h = height.toFloat()
         scope.draw(
-            density = Density(1f),
+            density = drawDensity,
             layoutDirection = LayoutDirection.Ltr,
             canvas = Canvas(bitmap),
             size = Size(w, h),
@@ -242,27 +246,37 @@ private fun rememberBackdropArt(
     overWallpaper: Boolean,
     waves: Boolean,
     glowOn: Boolean,
+    density: Density,
 ): BackdropArt? {
-    // Deliberately *not* keyed on the alphas: moving a slider must never rebuild a bitmap.
-    var art by remember(widthPx, heightPx, palette, intensity, overWallpaper, waves, glowOn) {
-        mutableStateOf<BackdropArt?>(null)
+    // Split into two caches so a glow-intensity slider move rebuilds ONLY the small glow
+    // bitmap — never the full-screen base gradient or the full-resolution waves.
+    // The alphas are deliberately not keys: moving a slider must never rebuild a bitmap.
+    var baseWaves by remember(widthPx, heightPx, palette, overWallpaper, waves, density) {
+        mutableStateOf<Pair<ImageBitmap?, ImageBitmap?>?>(null)
     }
-    LaunchedEffect(widthPx, heightPx, palette, intensity, overWallpaper, waves, glowOn) {
-        art = withContext(Dispatchers.Default) {
+    var glow by remember(widthPx, heightPx, palette, intensity, overWallpaper, glowOn, density) {
+        mutableStateOf<ImageBitmap?>(null)
+    }
+    LaunchedEffect(widthPx, heightPx, palette, overWallpaper, waves, density) {
+        baseWaves = withContext(Dispatchers.Default) {
             runCatching {
-                buildBackdropArt(
-                    widthPx = widthPx,
-                    heightPx = heightPx,
-                    palette = palette,
-                    intensity = intensity,
-                    overWallpaper = overWallpaper,
-                    waves = waves,
-                    glowOn = glowOn,
-                )
+                buildBaseAndWaves(widthPx, heightPx, palette, overWallpaper, waves, density)
             }.getOrNull()
         }
     }
-    return art
+    LaunchedEffect(widthPx, heightPx, palette, intensity, overWallpaper, glowOn, density) {
+        glow = if (!glowOn) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    buildGlow(widthPx, heightPx, palette, intensity, overWallpaper, density)
+                }.getOrNull()
+            }
+        }
+    }
+    val bw = baseWaves ?: return null
+    return BackdropArt(base = bw.first, waves = bw.second, glow = glow)
 }
 
 private const val BACKDROP_PERIOD_MILLIS = 9000
@@ -275,19 +289,21 @@ private const val TINT_MAX_ALPHA = 0.60f
 /** Resolution divisor of the off-screen shade composite (see [ShadeLayer]). */
 private const val SHADE_SCALE = 6
 
-private fun buildBackdropArt(
+/**
+ * Builds the base gradient and the wave layer. These depend on size/palette/waves only —
+ * never on the glow intensity — so a glow slider move cannot regenerate them.
+ */
+private fun buildBaseAndWaves(
     widthPx: Int,
     heightPx: Int,
     palette: OrbitPalette,
-    intensity: Float,
     overWallpaper: Boolean,
     waves: Boolean,
-    glowOn: Boolean,
-): BackdropArt {
+    density: Density,
+): Pair<ImageBitmap?, ImageBitmap?> {
     val w = widthPx.toFloat()
     val h = heightPx.toFloat()
     val scope = CanvasDrawScope()
-    val density = Density(1f)
 
     fun bitmap(
         bmpWidth: Int,
@@ -299,12 +315,12 @@ private fun buildBackdropArt(
         bmpHeight.coerceAtLeast(1),
         ImageBitmapConfig.Argb8888,
         hasAlpha = hasAlpha,
-    ).also { bitmap ->
+    ).also { bmp ->
         scope.draw(
             density,
             LayoutDirection.Ltr,
-            Canvas(bitmap),
-            Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
+            Canvas(bmp),
+            Size(bmp.width.toFloat(), bmp.height.toFloat()),
             block,
         )
     }
@@ -324,26 +340,36 @@ private fun buildBackdropArt(
     } else {
         null
     }
+    return base to waveArt
+}
 
+/** The low-resolution glow layer; the only bitmap the intensity slider rebuilds. */
+private fun buildGlow(
+    widthPx: Int,
+    heightPx: Int,
+    palette: OrbitPalette,
+    intensity: Float,
+    overWallpaper: Boolean,
+    density: Density,
+): ImageBitmap? {
+    if (intensity <= 0f) return null
+    val scope = CanvasDrawScope()
     // The glows are smooth radial fades, so a third of the resolution is indistinguishable after
     // scaling and cuts the blended pixel count by nine.
-    val glow = if (glowOn && intensity > 0f) {
-        val scale = 3
-        val glowW = (widthPx / scale).coerceAtLeast(1)
-        val glowH = (heightPx / scale).coerceAtLeast(1)
-        val glowIntensity = if (overWallpaper) intensity * 0.6f else intensity
-        bitmap(glowW, glowH) {
+    val scale = 3
+    val glowW = (widthPx / scale).coerceAtLeast(1)
+    val glowH = (heightPx / scale).coerceAtLeast(1)
+    val glowIntensity = if (overWallpaper) intensity * 0.6f else intensity
+    return ImageBitmap(glowW, glowH, ImageBitmapConfig.Argb8888, hasAlpha = true).also { bmp ->
+        scope.draw(
+            density,
+            LayoutDirection.Ltr,
+            Canvas(bmp),
+            Size(bmp.width.toFloat(), bmp.height.toFloat()),
+        ) {
             drawBackdropGlow(palette, glowIntensity * PULSE_MAX, glowW.toFloat(), glowH.toFloat())
         }
-    } else {
-        null
     }
-
-    return BackdropArt(
-        base = base,
-        waves = waveArt,
-        glow = glow,
-    )
 }
 
 /** Draws a possibly low-resolution layer stretched over the whole surface. */

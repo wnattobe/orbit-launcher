@@ -36,6 +36,8 @@ class IconLoader(
 
     private val queue = IconRequestQueue()
     private val wakeup = Channel<Unit>(Channel.CONFLATED)
+    /** Signalled by workers whenever a decoded icon lands in [pending]. */
+    private val publishSignal = Channel<Unit>(Channel.CONFLATED)
     private val pending = ArrayDeque<Triple<String, IconProfile, ImageBitmap>>()
     private val pendingLock = Any()
     private var flushJob: Job? = null
@@ -102,6 +104,8 @@ class IconLoader(
             synchronized(pendingLock) {
                 pending.addLast(Triple(request.app.key, request.profile, icon))
             }
+            // Wake the publisher; with nothing queued it sleeps here instead of polling.
+            publishSignal.trySend(Unit)
         }
     }
 
@@ -109,24 +113,46 @@ class IconLoader(
      * Publishes decoded icons on the main thread. Icons that finished decoding in the same
      * window are published together, which keeps the number of state commits (and therefore
      * recompositions) proportional to the time spent, not to the number of icons.
+     *
+     * Event-driven: when nothing is pending the loop **suspends** on [publishSignal] instead
+     * of waking every [FLUSH_INTERVAL_MS] forever (the old `delay(8)` loop woke 125 times per
+     * second on an idle launcher). The coalescing window is kept for bursts: once the first
+     * icon arrives, one short window is waited so the rest of the burst lands in the same
+     * publish.
      */
     private suspend fun flushLoop() {
         while (scope.isActive) {
+            val first = synchronized(pendingLock) { drainPending() }
+            if (first.isEmpty()) {
+                // Idle: block until a worker signals real work (timeout is only a safety net).
+                withTimeoutOrNull(WAKEUP_TIMEOUT_MS) { publishSignal.receive() }
+                continue
+            }
+            // Coalesce: give other decodes one short window to join this publish.
             delay(FLUSH_INTERVAL_MS)
-            val batch = synchronized(pendingLock) {
-                if (pending.isEmpty()) return@synchronized emptyList()
-                val take = minOf(pending.size, MAX_PUBLISH_PER_FLUSH)
-                List(take) { pending.removeFirst() }
-            }
-            if (batch.isEmpty()) continue
-            val keys = ArrayList<String>(batch.size)
-            for ((key, profile, icon) in batch) {
-                if (has(key, profile)) continue
-                store.put(key, icon, profile)
-                keys += IconProfile.cacheKey(key, profile)
-            }
-            if (keys.isNotEmpty() && BuildConfig.DEBUG) IconProbe.publish(keys)
+            val rest = synchronized(pendingLock) { drainPending() }
+            publishAll(first + rest)
         }
+    }
+
+    private fun drainPending(): List<Triple<String, IconProfile, ImageBitmap>> = synchronized(pendingLock) {
+        if (pending.isEmpty()) {
+            emptyList()
+        } else {
+            val take = minOf(pending.size, MAX_PUBLISH_PER_FLUSH)
+            List(take) { pending.removeFirst() }
+        }
+    }
+
+    private fun publishAll(batch: List<Triple<String, IconProfile, ImageBitmap>>) {
+        if (batch.isEmpty()) return
+        val keys = ArrayList<String>(batch.size)
+        for ((key, profile, icon) in batch) {
+            if (has(key, profile)) continue
+            store.put(key, icon, profile)
+            keys += IconProfile.cacheKey(key, profile)
+        }
+        if (keys.isNotEmpty() && BuildConfig.DEBUG) IconProbe.publish(keys)
     }
 
     /** Publishes everything that is decoded and waiting (used by tests and by onTrimMemory). */

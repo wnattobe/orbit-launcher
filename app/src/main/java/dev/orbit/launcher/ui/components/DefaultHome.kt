@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -104,7 +107,7 @@ fun PrimaryPill(
     val shape = RoundedCornerShape(percent = 50)
     Box(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .background(palette.accentSoft, shape)
             .semantics {
                 role = Role.Button
@@ -138,7 +141,18 @@ fun DefaultHomeOnboarding(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(OrbitColors.Scrim.copy(alpha = 0.72f)),
+            .background(OrbitColors.Scrim.copy(alpha = 0.72f))
+            // The scrim is a modal: consume every touch on it so a tap outside the card can
+            // never pass through and hit the home screen underneath.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -187,7 +201,7 @@ fun DefaultHomeOnboarding(
                 )
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .background(Color.Transparent, RoundedCornerShape(percent = 50))
                         .border(1.dp, OrbitColors.Glass, RoundedCornerShape(percent = 50))
                         .semantics {

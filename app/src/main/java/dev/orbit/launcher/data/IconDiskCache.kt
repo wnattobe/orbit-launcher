@@ -32,8 +32,15 @@ class IconDiskCache(context: Context, private val limitBytes: Long = 8L * 1024 *
             .getOrNull()
     }
 
+    /**
+     * Atomic write: compress into a `*.tmp` sibling, validate the temporary image decodes,
+     * then rename over the final name. A crash or failure mid-write therefore leaves the
+     * previous valid cache entry untouched (or no entry at all), never a truncated file that
+     * decodes to null forever.
+     */
     fun write(key: String, sizePx: Int, stamp: Long, bitmap: Bitmap) {
         val file = fileFor(key, sizePx, stamp)
+        val tmp = File(dir, file.name + TMP_SUFFIX)
         // WEBP_LOSSLESS needs API 30; below that a quality-100 WEBP is visually identical at this
         // size, so the cache stays usable on the 26-29 devices the launcher still supports.
         val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -43,20 +50,36 @@ class IconDiskCache(context: Context, private val limitBytes: Long = 8L * 1024 *
             Bitmap.CompressFormat.WEBP
         }
         runCatching {
-            file.outputStream().use { out ->
-                bitmap.compress(format, 100, out)
+            tmp.outputStream().use { out ->
+                check(bitmap.compress(format, 100, out)) { "compress returned false" }
+            }
+            // Validate the temporary image before promoting it.
+            check(tmp.isFile && tmp.length() > 0L) { "empty temporary file" }
+            BitmapFactory.decodeFile(tmp.absolutePath)?.let { decoded ->
+                check(decoded.width > 0 && decoded.height > 0) { "undecodable temporary image" }
+                decoded.recycle()
+            } ?: throw IllegalStateException("temporary image does not decode")
+            // Rename atomically; on filesystems that refuse to overwrite, delete then rename.
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                check(tmp.renameTo(file)) { "rename failed" }
             }
             // Refreshes the modification time so pruning keeps recently used icons.
             file.setLastModified(System.currentTimeMillis())
-        }.onFailure { Log.w(TAG, "icon disk write failed for $key", it) }
+        }.onFailure { error ->
+            Log.w(TAG, "icon disk write failed for $key", error)
+            runCatching { tmp.delete() }
+        }
     }
 
-    /** Old cache directories from a previous version are removed once. */
+    /** Old cache entries are pruned by age; leftover `*.tmp` files from failed writes go first. */
     fun prune(maxFiles: Int = 400) {
-        val files = dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }
-            ?: return
+        val files = dir.listFiles()?.filter { it.isFile } ?: return
+        // Incomplete writes are never valid cache entries.
+        files.filter { it.name.endsWith(TMP_SUFFIX) }.forEach { it.delete() }
+        val keep = files.filterNot { it.name.endsWith(TMP_SUFFIX) }.sortedByDescending { it.lastModified() }
         var bytes = 0L
-        files.forEachIndexed { index, file ->
+        keep.forEachIndexed { index, file ->
             bytes += file.length()
             if (index >= maxFiles || bytes > limitBytes) file.delete()
         }
@@ -78,5 +101,6 @@ class IconDiskCache(context: Context, private val limitBytes: Long = 8L * 1024 *
 
     private companion object {
         const val TAG = "OrbitLauncher"
+        const val TMP_SUFFIX = ".tmp"
     }
 }

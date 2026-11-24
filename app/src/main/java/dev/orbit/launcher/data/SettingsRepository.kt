@@ -50,7 +50,7 @@ class SettingsRepository(context: Context) {
                 favorites = parseList(prefs[Keys.FAVORITES]),
                 hidden = prefs[Keys.HIDDEN].orEmpty(),
                 recent = parseRecent(prefs[Keys.RECENT]),
-                launchCounts = parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS]),
+                launchCounts = PrefsCodec.parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS]),
             )
         }
 
@@ -97,14 +97,16 @@ class SettingsRepository(context: Context) {
     }
 
     suspend fun recordLaunch(key: String, launchedAt: Long) = dataStore.edit { prefs ->
-        val existing = parseRecent(prefs[Keys.RECENT]).filterNot { it.key == key }
+        val existing = PrefsCodec.parseRecent(prefs[Keys.RECENT]).filterNot { it.key == key }
         val updated = (listOf(RecentEntry(key, launchedAt)) + existing).take(MAX_RECENT)
-        prefs[Keys.RECENT] = updated.joinToString("\n") { "${it.key}\t${it.launchedAt}" }
+        prefs[Keys.RECENT] = PrefsCodec.encodeRecent(updated)
         // Real launch counter: every successful launch by ORBIT increments it, so the
         // "frequent" ranking uses an actual count instead of a constant 1.
-        val counts = parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS]).toMutableMap()
-        counts[key] = (counts[key] ?: 0) + 1
-        prefs[Keys.LAUNCH_COUNTS] = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        val counts = PrefsCodec.incrementLaunchCount(
+            PrefsCodec.parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS]),
+            key,
+        )
+        prefs[Keys.LAUNCH_COUNTS] = PrefsCodec.encodeLaunchCounts(counts)
     }
 
     // ---------------------------------------------------------------- settings
@@ -362,28 +364,7 @@ class SettingsRepository(context: Context) {
     private fun parseList(raw: String?): List<String> =
         raw.orEmpty().split(SEPARATOR).filter { it.isNotBlank() }
 
-    private fun parseLaunchCounts(raw: String?): Map<String, Int> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val out = HashMap<String, Int>()
-        raw.lineSequence().forEach { line ->
-            val key = line.substringBefore('\t', missingDelimiterValue = "")
-            val count = line.substringAfter('\t', missingDelimiterValue = "").toIntOrNull()
-            if (key.isNotBlank() && count != null && count > 0) out[key] = count
-        }
-        return out
-    }
-
-    private fun parseRecent(raw: String?): List<RecentEntry> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return raw.lineSequence()
-            .mapNotNull { line ->
-                val key = line.substringBefore('\t', missingDelimiterValue = "")
-                val stamp = line.substringAfter('\t', missingDelimiterValue = "").toLongOrNull()
-                if (key.isBlank() || stamp == null) null else RecentEntry(key, stamp)
-            }
-            .sortedByDescending { it.launchedAt }
-            .toList()
-    }
+    private fun parseRecent(raw: String?): List<RecentEntry> = PrefsCodec.parseRecent(raw)
 
     private object Keys {
         val FAVORITES = stringPreferencesKey("favorites_v1")

@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -117,7 +118,9 @@ fun OrbitRoot(
     // launcher is not resumed — the clock loop checks the lifecycle itself.
     // The pulse is stopped while the panel covers the home screen: it saves a redraw per tick
     // and it is invisible anyway.
-    val ambientEnabled = settings.effectAmbient && !panelVisible
+    // Also honour the system "remove animations" switch: with animations off the pulse is
+    // pointless redraw work.
+    val ambientEnabled = settings.effectAmbient && !panelVisible && animationsEnabled
     val ambientClock = rememberAmbientClock(enabled = ambientEnabled)
 
     fun settleAt(open: Boolean, velocityProgressPerSecond: Float = 0f) {
@@ -251,6 +254,12 @@ fun OrbitRoot(
         val bandEndPx = with(density) { maxWidth.toPx() }
         val bandStartPx = bandEndPx - with(density) { settings.gestureBandDp.dp.toPx() }
 
+        // rememberUpdatedState in composition (pointerInput's block is not composable): the
+        // drag always settles with the *current* animation speed / motion style, even if the
+        // user changed them while a gesture was in flight.
+        val onReleaseState = rememberUpdatedState<(Boolean, Float) -> Unit>({ open, velocity ->
+            settleAt(open, velocity)
+        })
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -259,7 +268,7 @@ fun OrbitRoot(
                     dragRangePx = dragRangePx,
                     bandStartPx = bandStartPx,
                     bandEndPx = bandEndPx,
-                    onRelease = { open, velocity -> settleAt(open, velocity) },
+                    onRelease = onReleaseState,
                 ),
         ) {
             CompositionLocalProvider(LocalAmbientClock provides ambientClock) {
@@ -279,6 +288,12 @@ fun OrbitRoot(
             val homeHidden = remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 snapshotFlow { panel.progress > 0.5f }.collect { homeHidden.value = it }
+            }
+            // Mirror image: while the panel is fully closed it is parked off-screen but would
+            // still be in the accessibility tree; hide it from focus until it really opens.
+            val panelHidden = remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                snapshotFlow { panel.progress <= 0.01f }.collect { panelHidden.value = it }
             }
             Box(
                 modifier = Modifier
@@ -336,6 +351,7 @@ fun OrbitRoot(
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
                         .width(panelWidth)
+                        .then(if (panelHidden.value) Modifier.clearAndSetSemantics {} else Modifier)
                         .graphicsLayer {
                             translationX = (1f - panel.progress) * size.width
                             alpha = (0.3f + 0.7f * panel.progress).coerceIn(0f, 1f)
@@ -449,8 +465,10 @@ fun OrbitRoot(
         }
 
         // First-run explainer: shown once, only while ORBIT is not the default home app. The
-        // user's answer is persisted, so it never comes back on this device.
-        if (!state.isDefaultHome && !settings.homePromptDone && !settingsOpen) {
+        // user's answer is persisted, so it never comes back on this device. It is gated on
+        // settingsHydrated so a cold start cannot flash the card while DataStore is still
+        // loading the persisted "dismissed" flag.
+        if (state.settingsHydrated && !state.isDefaultHome && !settings.homePromptDone && !settingsOpen) {
             DefaultHomeOnboarding(
                 otherHomeLabel = state.otherHomeLabel,
                 onRequest = {
@@ -477,7 +495,7 @@ private fun Modifier.panelDragGestures(
     dragRangePx: Float,
     bandStartPx: Float,
     bandEndPx: Float,
-    onRelease: (open: Boolean, velocityProgressPerSecond: Float) -> Unit,
+    onRelease: androidx.compose.runtime.State<(open: Boolean, velocityProgressPerSecond: Float) -> Unit>,
 ): Modifier = pointerInput(dragRangePx, bandStartPx, bandEndPx) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -533,7 +551,10 @@ private fun Modifier.panelDragGestures(
             // Ignore a stale velocity if the finger rested before lifting.
             val idleMs = android.os.SystemClock.uptimeMillis() - lastMoveTime
             val velocityDp = if (idleMs > 90L) 0f else velocityPxPerSecond / density
-            onRelease(
+            // Always the latest callback: restarting the gesture because an animation setting
+            // changed mid-drag would drop the finger, and a captured stale lambda would settle
+            // with the old speed/motion style.
+            onRelease.value(
                 OrbitMotion.resolveOpenTarget(
                     progress = panel.progress,
                     velocityDpPerSecond = velocityDp,

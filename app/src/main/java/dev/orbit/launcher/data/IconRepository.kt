@@ -1,7 +1,5 @@
 package dev.orbit.launcher.data
 
-import dev.orbit.launcher.BuildConfig
-
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
@@ -14,9 +12,11 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.orbit.launcher.BuildConfig
 import dev.orbit.launcher.debug.IconProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -41,8 +41,12 @@ class IconRepository(context: Context) {
             value.width * value.height * 4
     }
 
-    /** Update stamps per package, so the on-disk file name changes when an app is updated. */
-    private val stamps = HashMap<String, Long>()
+    /**
+     * Update stamps per package, so the on-disk file name changes when an app is updated.
+     * A concurrent map: four decode workers call [stamp] at the same time, and a plain
+     * HashMap is not safe for that.
+     */
+    private val stamps = ConcurrentHashMap<String, Long>()
 
     init {
         // The cache directory is pruned off the main thread: on the very first launch after an
@@ -57,11 +61,16 @@ class IconRepository(context: Context) {
                 .getOrDefault(0L)
         }
 
-    /** Drops every cached size of [key] (used when a package changes or disappears). */
-    fun invalidate(key: String) {
-        stamps.remove(key.substringBefore('/'))
+    /**
+     * Drops every cached icon of the package [packageName] at every resolution (used when a
+     * package changes or disappears). Cache keys are `"<package>/<activity>#<serial>@<px>"`,
+     * so the match is on the package prefix up to the first `/` — matching `"$package@"` never
+     * hit anything and left stale icons resident after an app update.
+     */
+    fun invalidate(packageName: String) {
+        stamps.remove(packageName.substringBefore('/'))
         cache.snapshot().keys
-            .filter { it.startsWith("$key@") }
+            .filter { it.substringBefore('@').substringBefore('/') == packageName.substringBefore('/') }
             .forEach { cache.remove(it) }
     }
 
@@ -114,15 +123,21 @@ class IconRepository(context: Context) {
             runCatching { render(loadDrawable(entry), sizePx) }
                 .onFailure { Log.w(TAG, "icon load failed for ${entry.key}", it) }
                 .getOrNull()
+                // A render that produced a fully transparent bitmap would be cached and
+                // written to disk as an invisible icon; treat it as "no icon" instead.
+                ?.takeUnless { it.asAndroidBitmap().isBlank() }
                 ?.also { rendered -> writeToDisk(entry.key, sizePx, stamp, rendered) }
         }
         if (BuildConfig.DEBUG) IconProbe.decodeEnd(probeKey, startedAt)
         if (bitmap != null) cache.put(cacheKey, bitmap)
         return bitmap
     }
+
     private fun writeToDisk(key: String, sizePx: Int, stamp: Long, icon: ImageBitmap) {
         val bitmap = icon.asAndroidBitmap()
-        if (bitmap.config != Bitmap.Config.HARDWARE) diskCache.write(key, sizePx, stamp, bitmap)
+        if (bitmap.config != Bitmap.Config.HARDWARE && !bitmap.isBlank()) {
+            diskCache.write(key, sizePx, stamp, bitmap)
+        }
     }
 
     private fun loadDrawable(entry: AppEntry): Drawable? {
@@ -151,8 +166,11 @@ class IconRepository(context: Context) {
 
     private fun render(drawable: Drawable?, sizePx: Int): ImageBitmap? {
         if (sizePx <= 0) return null
+        // No drawable from the system means "no icon": return null so the UI shows the letter
+        // tile. (Returning an empty bitmap here used to cache and disk-write a fully
+        // transparent icon that then rendered invisibly.)
+        if (drawable == null) return null
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        if (drawable == null) return bitmap.asImageBitmap()
         val canvas = Canvas(bitmap)
         val radius = sizePx * 0.28f
         canvas.save()
@@ -174,6 +192,23 @@ class IconRepository(context: Context) {
 
     /** Pixel size for a dp icon size at the current density. */
     fun sizePx(dp: Float, density: Float): Int = (dp * density).roundToInt()
+
+    /**
+     * Cheap blank check on a sparse sample grid (never a full scan): true when every sampled
+     * pixel is fully transparent, i.e. the drawable drew nothing at all.
+     */
+    private fun Bitmap.isBlank(): Boolean {
+        if (width <= 0 || height <= 0) return true
+        val steps = 8
+        for (gy in 0 until steps) {
+            for (gx in 0 until steps) {
+                val x = (gx * (width - 1) / (steps - 1)).coerceIn(0, width - 1)
+                val y = (gy * (height - 1) / (steps - 1)).coerceIn(0, height - 1)
+                if (android.graphics.Color.alpha(getPixel(x, y)) != 0) return false
+            }
+        }
+        return true
+    }
 
     private companion object {
         const val TAG = "OrbitLauncher"

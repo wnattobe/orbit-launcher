@@ -284,7 +284,8 @@ private fun OptionChip(
                 contentDescription = label
             }
             .clickable { onClick() }
-            .padding(vertical = 9.dp, horizontal = 6.dp),
+            .padding(vertical = 9.dp, horizontal = 6.dp)
+            .heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

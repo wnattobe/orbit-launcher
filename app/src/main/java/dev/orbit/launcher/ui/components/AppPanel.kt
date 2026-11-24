@@ -439,7 +439,7 @@ private fun LetterHeader(letter: String) {
     ) {
         Text(
             text = letter,
-            color = OrbitColors.Violet,
+            color = OrbitThemeTokens.palette.primary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
         )
@@ -450,7 +450,7 @@ private fun LetterHeader(letter: String) {
                 .height(1.dp)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(OrbitColors.Purple.copy(alpha = 0.25f), Color.Transparent),
+                        listOf(OrbitThemeTokens.palette.primary.copy(alpha = 0.25f), Color.Transparent),
                     ),
                 ),
         )
@@ -589,7 +589,10 @@ private fun PanelSearchField(
         modifier = modifier
             .height(OrbitDimens.SearchFieldHeight)
             .focusRequester(focusRequester)
-            .semantics(mergeDescendants = true) { contentDescription = "Uygulama ara" },
+            // Label the field without merging descendants away: the text field keeps its
+            // editable-text semantics (current value, set-text action) and TalkBack announces
+            // it as a search box, not as a static label.
+            .semantics { contentDescription = "Uygulama ara" },
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier

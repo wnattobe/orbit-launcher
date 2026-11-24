@@ -514,16 +514,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         recent: List<RecentEntry>,
         launchCounts: Map<String, Int> = emptyMap(),
     ): Map<String, UsageSignal> {
-        val own = HashMap<String, UsageSignal>()
-        recent.forEach { entry ->
-            own[entry.key] = UsageSignal(
-                key = entry.key,
-                // Real persisted count, falling back to 1 for entries recorded before
-                // counters existed.
-                launches = launchCounts[entry.key] ?: 1,
-                lastLaunchAt = entry.launchedAt,
-            )
-        }
+        val own = HashMap(OrbitRanker.ownLaunchSignals(recent, launchCounts))
         val merged = HashMap<String, UsageSignal>(own)
         apps.forEach { app ->
             val signal = system[app.packageName] ?: return@forEach

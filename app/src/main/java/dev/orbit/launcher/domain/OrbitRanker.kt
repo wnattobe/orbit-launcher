@@ -167,6 +167,39 @@ object OrbitRanker {
     }
 
     /**
+     * Moves the favourite [key] by [delta] positions inside the COMPLETE favourite list and
+     * returns the new order. Every unrelated favourite is preserved — this is the guard
+     * against the old bug where reordering was computed from the visible orbit slots and
+     * silently deleted every favourite beyond the slot count. Pure and unit tested.
+     */
+    fun moveFavorite(favorites: List<String>, key: String, delta: Int): List<String> {
+        val current = favorites.indexOf(key)
+        if (current < 0 || delta == 0) return favorites
+        val target = (current + delta).coerceIn(0, favorites.lastIndex)
+        if (target == current) return favorites
+        val out = favorites.toMutableList()
+        val moved = out.removeAt(current)
+        out.add(target, moved)
+        return out
+    }
+
+    /**
+     * ORBIT's own launch signals: one per recent entry, with the REAL persisted launch count
+     * (falling back to 1 only for entries recorded before counters existed). Pure and unit
+     * tested; the system stats are merged on top by the caller.
+     */
+    fun ownLaunchSignals(
+        recent: List<dev.orbit.launcher.data.RecentEntry>,
+        launchCounts: Map<String, Int>,
+    ): Map<String, UsageSignal> = recent.associate { entry ->
+        entry.key to UsageSignal(
+            key = entry.key,
+            launches = launchCounts[entry.key] ?: 1,
+            lastLaunchAt = entry.launchedAt,
+        )
+    }
+
+    /**
      * Ranked list with slot sources, honouring a previously persisted arrangement for apps that
      * are still valid. Used so a restart shows the same dial instead of a partially recomputed one.
      */

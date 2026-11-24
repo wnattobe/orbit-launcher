@@ -258,7 +258,12 @@ fun DrawerHandle(
 /** Material minimum touch target; the drawn handle is thinner than this on purpose. */
 private val MinHandleTouchTarget = 48.dp
 
-/** Small round glass button used for header actions (settings, close, add). */
+/**
+ * Small round glass button used for header actions (settings, close, add).
+ *
+ * The drawn circle keeps [size], but the clickable/semantics target is always at least
+ * 48 dp, so the button meets the minimum touch target on every density.
+ */
 @Composable
 fun GlassIconButton(
     contentDescription: String,
@@ -275,15 +280,14 @@ fun GlassIconButton(
         animationSpec = tween(110),
         label = "glassPress",
     )
+    val target = maxOf(size, OrbitDimens.MinTouchTarget)
     Box(
         modifier = modifier
-            .size(size)
+            .size(target)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .background(palette.glass, CircleShape)
-            .border(1.dp, palette.primary.copy(alpha = 0.22f), CircleShape)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -291,7 +295,15 @@ fun GlassIconButton(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .size(size)
+                .background(palette.glass, CircleShape)
+                .border(1.dp, palette.primary.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 

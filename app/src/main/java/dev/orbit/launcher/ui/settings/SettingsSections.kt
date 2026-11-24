@@ -37,7 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,7 @@ import dev.orbit.launcher.ui.components.AppIconTile
 import dev.orbit.launcher.ui.components.PrimaryPill
 import androidx.compose.ui.text.font.FontWeight
 import dev.orbit.launcher.ui.theme.OrbitColors
+import dev.orbit.launcher.ui.theme.OrbitDimens
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
 import dev.orbit.launcher.widget.OrbitWidgetHost
 
@@ -141,7 +144,8 @@ fun DockSection(
                 modifier = Modifier
                     .background(palette.selectedChip, RoundedCornerShape(percent = 50))
                     .clickable { pickerOpen = true }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
             ) {
                 Text(
                     text = "Uygulama seç (${state.apps.size})",
@@ -170,18 +174,29 @@ fun DockSection(
 @Composable
 private fun DockMove(label: String, enabled: Boolean, onClick: () -> Unit) {
     val palette = OrbitThemeTokens.palette
+    // 48 dp touch target with the 26 dp visual circle inside it.
     Box(
         modifier = Modifier
-            .size(26.dp)
-            .background(OrbitColors.Glass.copy(alpha = if (enabled) 0.4f else 0.12f), CircleShape)
+            .size(OrbitDimens.MinTouchTarget)
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) palette.highlight else OrbitColors.TextMuted,
-        )
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .background(OrbitColors.Glass.copy(alpha = if (enabled) 0.4f else 0.12f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) palette.highlight else OrbitColors.TextMuted,
+            )
+        }
     }
 }
 
@@ -306,7 +321,8 @@ fun WidgetsSection(
                         .clickable {
                             runCatching { context.startActivity(viewModel.homeSettingsIntent()) }
                         }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = "Ana ekran ayarları",
@@ -346,7 +362,7 @@ fun WidgetsSection(
                         color = palette.accent,
                         modifier = Modifier
                             .clickable { viewModel.removeWidget(id) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 16.dp),
                     )
                 }
             }
@@ -441,7 +457,7 @@ fun WidgetsSection(
                             color = palette.highlight,
                             modifier = Modifier
                                 .clickable { addWidget(info) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 16.dp),
                         )
                     }
                 }

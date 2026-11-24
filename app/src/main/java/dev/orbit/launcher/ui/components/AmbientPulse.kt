@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.isActive
 
 /**
  * The decorative "breathing" pulses of the launcher.
@@ -42,15 +44,24 @@ fun rememberAmbientClock(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(enabled, intervalMillis) {
-        if (!enabled) return@LaunchedEffect
-        val intervalNanos = intervalMillis * 1_000_000L
-        var start = withFrameNanos { it }
-        var last = start
-        while (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            val now = withFrameNanos { it }
-            if (now - last < intervalNanos) continue
-            last = now
-            state.longValue = now - start
+        if (!enabled) {
+            state.longValue = 0L
+            return@LaunchedEffect
+        }
+        // repeatOnLifecycle (not a manual isAtLeast(RESUMED) loop): when the launcher drops
+        // below RESUMED the block is cancelled, and it is started again automatically when
+        // the launcher returns to the foreground — the old loop exited for good on the first
+        // pause and the ambient pulse stayed frozen afterwards.
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val intervalNanos = intervalMillis * 1_000_000L
+            val start = withFrameNanos { it }
+            var last = start
+            while (isActive) {
+                val now = withFrameNanos { it }
+                if (now - last < intervalNanos) continue
+                last = now
+                state.longValue = now - start
+            }
         }
     }
     return state

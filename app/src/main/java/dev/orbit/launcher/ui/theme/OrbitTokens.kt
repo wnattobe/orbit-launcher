@@ -54,8 +54,8 @@ object OrbitDimens {
     val PanelIconCorner = 12.dp
     val PanelHorizontalPadding = 14.dp
     val AlphabetWidth = 26.dp
-    val SearchFieldHeight = 46.dp
-    val FilterChipHeight = 34.dp
+    val SearchFieldHeight = 48.dp
+    val FilterChipHeight = 48.dp
 
     // Gesture band (kept clear of the system back-gesture edge)
     val DragEdgeInset = 16.dp

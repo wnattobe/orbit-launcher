@@ -25,6 +25,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.orbit.launcher.ui.theme.OrbitColors
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
 import dev.orbit.launcher.util.TurkishText
@@ -32,14 +35,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.LocalDateTime
 
-/** Live device time, refreshed every second so the minute never lags behind the system clock. */
+/**
+ * Live device time. The clock shows HH:mm, so it only needs to wake once per minute: the old
+ * loop ticked every second (60 needless wakeups per minute on an idle home screen). Waking
+ * just past each minute boundary also picks up timezone, date and time changes exactly when
+ * they become visible. The loop runs only while the lifecycle is at least RESUMED, so a
+ * covered launcher does no work at all, and [repeatOnLifecycle] restarts it correctly when
+ * ORBIT returns to the foreground.
+ */
 @Composable
 fun rememberCurrentTime(): State<LocalDateTime> {
     val state = remember { mutableStateOf(LocalDateTime.now()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
-        while (isActive) {
-            state.value = LocalDateTime.now()
-            delay(1_000L)
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                val now = LocalDateTime.now()
+                state.value = now
+                val millisIntoMinute = now.second * 1000L + now.nano / 1_000_000L
+                delay(60_000L - millisIntoMinute + 250L)
+            }
         }
     }
     return state
