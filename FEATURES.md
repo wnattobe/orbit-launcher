@@ -1,6 +1,6 @@
 # ORBIT Launcher — Özellik Kataloğu
 
-`dev.orbit.launcher` · sürüm **1.1** (`versionCode 2`) · minSdk 26 (Android 8.0) · targetSdk 35
+`dev.orbit.launcher` · sürüm **1.2** (`versionCode 3`) · minSdk 26 (Android 8.0) · targetSdk 35
 Kotlin + Jetpack Compose + Material 3 · tek aktivite · ağ erişimi yok
 
 Bu belge **ne var, ne yok** sorusunun tek kaynağıdır. Her satır koddaki karşılığıyla yazıldı;
@@ -16,7 +16,7 @@ listenin sonundadır.
 | Merkezdeki yörünge kadranı | ✅ | Halka üzerinde **5–10** uygulama (varsayılan 8); konumlar kiriş (chord) hesabıyla çakışmadan yerleşir |
 | Uyarlanabilir geometri | ✅ | Çap, ikon boyu (44–92 dp), merkez konumu, halka kalınlığı ve aralık; 4 hazır boyut: **Kompakt / Dengeli / Geniş / Minimal** + ince ayar |
 | Aşırı uçlarda taşma koruması | ✅ | `OrbitLayoutTest` 11 test; küçük önizleme ve uç değerler doğrulanıyor |
-| Canlı saat | ✅ | Gerçek cihaz saati; saniye gösterilmez, dakika kaymasın diye her saniye tazelenir |
+| Canlı saat | ✅ | Gerçek cihaz saati; saniye gösterilmez, **dakika sınırında** tazelenir (boşta gereksiz uyanma yok) |
 | Türkçe uzun tarih | ✅ | `tr-TR` biçiminde ("23 Kasım Pazartesi"), sistem yerelinden bağımsız |
 | Hava durumu | ❌ bilinçli yok | Sahte/gömülü hava verisi gösterilmez |
 | Gerçek uygulama ikonları | ✅ | `LauncherApps` → `AdaptiveIconDrawable`/`BadgedIconDrawable`; harf yalnız yüklenene kadar yedek |
@@ -212,6 +212,7 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 | `README.md` | Kurulum, ekran/etkileşim, dosya haritası, testler, sürüm notları |
 | `FEATURES.md` | Bu katalog: ne var, ne yok |
 | `ORBIT_LAUNCHER_V1_1_DELIVERY_REPORT.md` | V1.1 teslimat raporu ve sonraki geçişlerin özeti |
+| `ORBIT_PERSONAL_USE_REPAIR_REPORT.md` | V1.2 onarım raporu (güvenlik, pil, cihaz testleri) |
 | `ORBIT_LAUNCHER_V1_1_PERFORMANCE_REPORT.md` | Performans geçişi (açılış, panel, boşta, bellek) |
 | `ORBIT_LAUNCHER_WALLPAPER_HOME_FIX_REPORT.md` | Duvar kağıdı + varsayılan ana ekran düzeltmesi |
 | `ORBIT_LAUNCHER_APP_PANEL_FLUIDITY_REPORT.md` | Panel akıcılığı (ikon hattı geçişi) |
@@ -224,3 +225,4 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 | **1.0** | Orbit ana ekran, Niagara paneli, gerçek keşif/başlatma, favoriler, gizli, arama, Türkçe sıralama, A–Z, DataStore |
 | **1.1** | Uyarlanabilir kadran + canlı önizleme, duvar kağıdı uyumlu 8 tema, dock (3–5), gerçek widget'lar, animasyon ayarları, 9 bölümlü ayarlar, akıllı yerleşim (`HYBRID` varsayılan), HOME rolü akışı, gerçek duvar kağıdı |
 | **1.1 + geçişler** | Performans (açılış 285 ms, panel 112–118 fps, boşta 12 fps), duvar kağıdı/varsayılan ana ekran, panel akıcılığı (ikon hattı), ikon bellek + fling tahmini (boşta 127 MB, yer tutucu 0) |
+| **1.2 (onarım)** | Güvenlik sertleştirmesi (debug problar release’ten yok), favori veri kaybı giderildi (12+ favori), yuva sayısı 5–10 anında/kalıcı, gerçek açılış sayacı + Usage Access düzeltmesi, dock yarışı/sürükleme/a11y, tam aranabilir seçiciler (limit yok), API 26 koruması, canlı duvar kağıdı algısı, IconLoader boş döngüsü kaldırıldı (olay güdümlü), saat dakika bazlı, IconRepository eşzamanlılık + geçersiz kılma, atomik disk önbelleği, widget genişliği/anahtarları, 48 dp dokunma hedefleri. Test: 106/106 birim, cihazda uçtan uca doğrulandı |

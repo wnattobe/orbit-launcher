@@ -5,7 +5,7 @@ doğrulanan/doğrulanamayan her maddeyi kaydeder.
 
 - Proje: `orbit-launcher/` (`dev.orbit.launcher`, `compileSdk`/`targetSdk` 35, `minSdk` 26)
 - Cihaz: Samsung SM-G780G (Galaxy S20 FE), **Android 13 / API 33**, 1080×2400 @480 dpi, 120 Hz, `user` derleme
-- Seri numarası: `RF8T31E6J1J` (başka bir cihaz kullanılmadı)
+- Seri numarası: `ORBIT_SERIAL` ortam değişkeni (başka bir cihaz kullanılmadı)
 
 ---
 

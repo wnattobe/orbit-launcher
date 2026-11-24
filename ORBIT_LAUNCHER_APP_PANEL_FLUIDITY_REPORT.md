@@ -1,7 +1,7 @@
 # ORBIT Launcher — Uygulama Paneli Akıcılığı Raporu
 
 **Sürüm:** V1.1 + panel akıcılığı geçişi
-**Cihaz:** Samsung Galaxy S20 FE (SM-G780G), Android 13 (API 33), 1080×2400 @480 dpi, 120 Hz (8.33 ms kare bütçesi), seri `RF8T31E6J1J`
+**Cihaz:** Samsung Galaxy S20 FE (SM-G780G), Android 13 (API 33), 1080×2400 @480 dpi, 120 Hz (8.33 ms kare bütçesi), seri: `ORBIT_SERIAL` ortam değişkeni
 **Ölçüm koşulu:** Uygulama varsayılan HOME (`cmd role add-role-holder android.app.role.HOME dev.orbit.launcher`), ekran açık, termal durum `mStatus=0`
 **Sonuç:** Panel artık Niagara'dan daha akıcı kaydırılıyor; ikon gecikmesi ölçülebilir biçimde ortadan kalktı, maliyeti +37.5 MB PSS.
 

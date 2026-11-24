@@ -1,4 +1,4 @@
-# ORBIT Launcher 1.1 — çalışan Android ana ekranı
+# ORBIT Launcher 1.2 — çalışan Android ana ekranı (kişisel kullanım onarımı)
 
 `ORBIT_Launcher_Design_Kit` tasarım setinden üretilmiş, gerçek bir Android **HOME** uygulaması.
 Kotlin + Jetpack Compose + Material 3. Tek ekranda iki durum: merkezdeki **Orbit** ve sağdan
@@ -16,6 +16,7 @@ kayarak gelen **Niagara tarzı uygulama paneli**.
 | --- | --- |
 | **`FEATURES.md`** | **Özellik kataloğu: ne var, ne yok, ölçülen sayılar, bilinen sınırlar** |
 | `ORBIT_LAUNCHER_V1_1_DELIVERY_REPORT.md` | V1.1 teslimat raporu + sonraki geçişlerin özeti |
+| **`ORBIT_PERSONAL_USE_REPAIR_REPORT.md`** | **V1.2 kişisel kullanım onarım raporu: hata düzeltmeleri, güvenlik, pil, cihaz testleri** |
 | `ORBIT_LAUNCHER_V1_1_PERFORMANCE_REPORT.md` | Performans geçişi (açılış, panel, boşta, bellek) |
 | `ORBIT_LAUNCHER_WALLPAPER_HOME_FIX_REPORT.md` | Duvar kağıdı + varsayılan ana ekran düzeltmesi |
 | `ORBIT_LAUNCHER_APP_PANEL_FLUIDITY_REPORT.md` | Panel akıcılığı (ikon hattı geçişi) |
@@ -23,16 +24,24 @@ kayarak gelen **Niagara tarzı uygulama paneli**.
 
 ---
 
+## V1.2 — kişisel kullanım onarım döngüsü (2026-11-24)
+
+V1.1’i sıfırdan yeniden yazmadan, denetimde çıkan hataları öncelik sırasına göre onardık: P0 güvenlik (debug `ProbeReceiver` kilitlendi; release APK’tan debug sınıfları ve `SET_WALLPAPER` tamamen çıkarıldı — merged manifest + dex ile doğrulandı), P1 veri bütünlüğü (favori kaybı yok: 12+ favori desteklendi, yörünge yuva sayısı 5–10 anında ve kalıcı, Usage Access gerçek sistem ekranından test edildi, gerçek açılış sayacı, dock yarışları ve sürükleme, tam aranabilir seçiciler, API 26 koruması, canlı duvar kağıdı algısı), P2 pil (IconLoader olay güdümlü kuyruk, saat dakika bazlı, AmbientPulse yaşam döngüsü uyumlu), P3 arayüz/erişilebilirlik, P4 widget düzeltmeleri.
+
+Sonuç: birim testleri **106/106**, lint 0 hata, debug + release APK derleniyor; release APK’ta yalnızca `PACKAGE_USAGE_STATS` izni ve HOME aktivitesi var. Fiziksel cihazda (S20 FE) tüm fonksiyonlar gerçek arayüzle test edildi; ayrıntılar `ORBIT_PERSONAL_USE_REPAIR_REPORT.md`.
+
+Günlük kullanım için release APK: `apk/ORBIT_Launcher_v1.2_repair_release.apk` (v1.1 üzerine doğrudan kurulur, veri kaybı olmaz — imza anahtarı değişmedi).
+
 ## 1. Kurulum ve çalıştırma
 
 ```bash
 export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17.0.20.8-hotspot"   # JDK 17
 ./gradlew :app:assembleDebug          # APK: app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest      # 80 birim testi
+./gradlew :app:testDebugUnitTest      # 106 birim testi
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-* `appId`: `dev.orbit.launcher`, `versionName 1.1` (`versionCode 2`), `minSdk 26`,
+* `appId`: `dev.orbit.launcher`, `versionName 1.2` (`versionCode 3`), `minSdk 26`,
   `targetSdk/compileSdk 35`.
 * Gereken tek şey JDK 17 + Android SDK (build-tools 35, platform android-35).
 

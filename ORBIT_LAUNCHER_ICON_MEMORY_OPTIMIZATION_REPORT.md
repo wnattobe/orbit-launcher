@@ -4,7 +4,7 @@
 regression and the icon latency of a very fast fling — plus the memory audit the brief asked for.
 
 **Device:** Samsung SM-G780G (Galaxy S20 FE), Android 13 (API 33), 1080×2400 @480 dpi, 120 Hz
-(8.33 ms frame budget). Serial `RF8T31E6J1J`. Everything below was measured on this phone.
+(8.33 ms frame budget). Serial: `ORBIT_SERIAL` env var. Everything below was measured on this phone.
 
 **Rule applied throughout:** a change stayed only if it measured better. Numbers that could not be
 trusted are marked as such instead of being published.
@@ -350,7 +350,7 @@ Cold start (`tools/bench.py startup`, release): 178/179/181/185/194 ms, **median
 # build + install
 export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17.0.20.8-hotspot"
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
-adb -s RF8T31E6J1J install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$ORBIT_SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
 
 # probe-heavy scenarios (debug only)
 python tools/icon_mem_bench.py <tag> --only cold_slow,fast,reverse,jump,cold_jump,cold_fling

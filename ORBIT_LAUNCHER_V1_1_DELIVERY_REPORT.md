@@ -5,7 +5,7 @@
 > Buradaki hiçbir madde "denenmediği hâlde geçti" olarak işaretlenmemiştir.
 
 Cihaz: **Samsung Galaxy S20 FE (SM-G780G)**, Android 13 (API 33), 1080×2400, 480 dpi,
-seri `RF8T31E6J1J`. Emülatör kullanılmadı. Tüm testler fiziksel cihazda yapıldı.
+seri: `ORBIT_SERIAL` ortam değişkeni. Emülatör kullanılmadı. Tüm testler fiziksel cihazda yapıldı.
 
 ---
 
@@ -230,7 +230,7 @@ app/build/outputs/apk/debug/app-debug.apk
 boyut : 9.579.279 bayt (~9,6 MB)
 sha256: b998afd796ff6c52a701d3438a6c2315... (ilk 32 karakter)
 sürüm : versionName=1.1, versionCode=2
-kurulum: adb -s RF8T31E6J1J install -r app/build/outputs/apk/debug/app-debug.apk
+kurulum: adb -s "$ORBIT_SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Varsayılan ana ekran yapmak için: Ayarlar → Uygulamalar → Varsayılan uygulamalar → Ana ekran →
@@ -246,7 +246,7 @@ cd orbit-launcher
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 export MSYS_NO_PATHCONV=1 PYTHONIOENCODING=utf-8
-adb -s RF8T31E6J1J install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$ORBIT_SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
 
 python device_check.py                 # 9 kontrol
 python device_check2.py                # 9 kontrol
@@ -363,3 +363,20 @@ Regresyon: birim testleri **80/80** (13 yeni: kuyruk profili + fling tahmini), l
 a11y 9/9, focus order 7/7, 0 fatal.
 
 Ayrıntı, ölçüm tuzakları ve test edilmeyenler: `ORBIT_LAUNCHER_ICON_MEMORY_OPTIMIZATION_REPORT.md`.
+
+
+---
+
+# V1.2 — kişisel kullanım onarım döngüsü (2026-11-24)
+
+V1.1 mimarisi korunarak denetim hataları onarıldı; sıfırdan yeniden yazılmadı. Öncelik sırası: P0 güvenlik → P1 veri/bügünlük işlev → P2 pil → P3 arayüz/erişilebilirlik → P4 widget.
+
+- **P0:** debug `ProbeReceiver`UID allowlist + girdi doğrulama + yol beyaz listesi ile kilitlendi; release APK’tan debug sınıfları, `ProbeReceiver` ve `SET_WALLPAPER` tamamen yok (merged manifest, badging ve dex taraması ile doğrulandı). Sadece `PACKAGE_USAGE_STATS` + HOME aktivitesi dışa açık. Cihaz seri numaraları ve dump dosyaları `private-diagnostics/` altında gitignore’lı; `ORBIT_SERIAL` ortam değişkeni kullanılıyor.
+- **P1:** favori yeniden sıralaması artık tam liste üzerinde (`OrbitRanker.moveFavorite`) — 12 favori cihazda doğrulandı; "Otomatik yerleşime dön" gerçekten sıfırlıyor; yuva sayısı 5–10 anında ve kalıcı (cihazda 5–10 tüm değerler test edildi, yeniden başlatma sonrası korundu); Usage Access düğmesi gerçek sistem ekranını açıyor, reddedildikten sonra uygulama çalışmaya devam ediyor; gerçek açılış sayacı (`launch_counts_v1`); dock atomik işlemler + anahtar bazlı sürükleme + a11y; seçicilerdeki `take()` limitleri kaldırıldı (dock 217, widget 250 sağlayıcı, aranabilir); API 26 izolasyonu; canlı duvar kağıdı algısı düzeltildi.
+- **P2:** IconLoader `delay(8)` boş döngüsü yerine olay güdümlü kanal; saat dakika sınırında; AmbientPulse `repeatOnLifecycle` ile düzeltildi; IconRepository `ConcurrentHashMap` + doğru paket geçersiz kılma + boş bitmap koruması; disk önbelleği atomik yazıyor.
+- **P3:** onboarding hydration bekliyor, modal dışarıya dokunuş geçirmez; kapalı panel a11y ağacından çıkıyor; saat/animasyon/tema düzeltmeleri; 48 dp hedefler.
+- **P4:** widget genişliği gerçek ekran ölçüsü, `key(id)`, yalnızca boyutu değişince `updateSize`; bağlanmayan widget kaydedilmiyor.
+
+Ölçümler (S20 FE, release v1.2): birim testleri **106/106**, lint **0 hata**, soğuk açılış `am start -W` 692–775 ms, boşta CPU ≈ %2,1 (ekran açık), ekran kapalıyken boş döngü yok, boşta PSS ≈ 153 MB. Reboot sonrası favoriler/dock/yuva sayısı/duvar kağıdı korundu. Detay ve test matrisi: `ORBIT_PERSONAL_USE_REPAIR_REPORT.md`.
+
+APK’lar: `apk/ORBIT_Launcher_v1.2_repair_release.apk` (günlük kullanım) ve `apk/ORBIT_Launcher_v1.2_repair_debug.apk` (geliştirme).

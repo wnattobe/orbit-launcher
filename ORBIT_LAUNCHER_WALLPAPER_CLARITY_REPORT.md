@@ -2,7 +2,7 @@
 
 Tarih: 24 Kasım 2026
 Sürüm: v1.2 (duvar kağıdı görünümü)
-Cihaz: **Samsung Galaxy S20 FE (SM-G780G, RF8T31E6J1J)**, Android 13 / API 33, 1080×2400 @480 dpi
+Cihaz: **Samsung Galaxy S20 FE (SM-G780G)**, Android 13 / API 33, 1080×2400 @480 dpi
 Derleme: `debug` + `release`. Release APK, projede release anahtarı tanımlı olmadığı için **Android debug sertifikasıyla** imzalıdır (cihaza kurulabilir, mağaza dağıtımı için kendi keystore'unuz gerekir).
 
 ---
