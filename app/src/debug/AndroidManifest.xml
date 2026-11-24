@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only diagnostics. Never part of a release build. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Test-only: the wallpaper A/B check applies two known pictures through WallpaperManager.
+        This permission is granted only to the debug build; the release manifest never requests
+        it, because ORBIT itself does not set or manage wallpapers.
+    -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
+    <application>
+        <receiver
+            android:name=".debug.ProbeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.orbit.PROBE" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

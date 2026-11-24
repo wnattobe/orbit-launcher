@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    No solid window background on purpose: the launcher window is transparent so the real system
+    wallpaper shows through (FLAG_SHOW_WALLPAPER + Theme.Orbit.Launcher windowShowWallpaper).
+    Colours are resolved in Compose from OrbitPalette and the extracted wallpaper palette.
+-->
+<resources />

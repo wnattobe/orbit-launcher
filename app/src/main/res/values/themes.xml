@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The window is painted on top of the system wallpaper instead of owning an opaque
+        background: `windowShowWallpaper` asks the WindowManager to put the real wallpaper
+        surface behind this activity, and the transparent window background is what lets it
+        through. ORBIT itself only draws a soft scrim plus its decorative waves on top.
+
+        When the device has no wallpaper, ORBIT detects that (see LauncherViewModel
+        .refreshWallpaper) and paints its own opaque gradient, so the window never shows black.
+    -->
+    <style name="Theme.OrbitLauncher" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+</resources>

@@ -1,0 +1,24 @@
+# Build outputs
+.gradle/
+build/
+app/build/
+*.apk
+apk/
+
+# Local configuration
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Private diagnostics (device dumps, logs, screenshots, adb serials) — never commit
+private-diagnostics/
+dump.xml
+dump-launched.xml
+*.log
+tmp/
+perf/
+tools/__pycache__/
+
+# OS noise
+.DS_Store

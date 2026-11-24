@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      Package visibility:
+      ORBIT only needs to see apps that expose a launcher activity, so this targeted <queries>
+      intent is enough. QUERY_ALL_PACKAGES is intentionally NOT declared: it is restricted by
+      Google Play policy and is unnecessary for a launcher that uses LauncherApps.
+
+      Permissions:
+      - android.permission.BIND_APPWIDGET is NOT requested; an app that holds the HOME role is
+        allowed to bind widgets through AppWidgetHost.
+      - Usage Access is a special user-granted app-op and is requested through Settings, never
+        silently.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.OrbitLauncher"
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33">
+
+        <!--
+          One activity, two filters:
+          * HOME + DEFAULT  → can be selected as the default launcher (RoleManager.ROLE_HOME)
+          * MAIN + LAUNCHER  → appears once in the app drawer with its adaptive icon
+          Using a separate activity-alias would create a second entry; this keeps exactly one.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:clearTaskOnLaunch="true"
+            android:configChanges="keyboardHidden|keyboard|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:theme="@style/Theme.OrbitLauncher"
+            android:windowSoftInputMode="adjustResize">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
