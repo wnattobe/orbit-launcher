@@ -132,7 +132,7 @@ fun SettingsCard(
     }
 }
 
-/** Slider with a live value label. */
+/** Slider with a live value label. [steps] > 0 snaps the thumb to discrete stops. */
 @Composable
 fun LabeledSlider(
     label: String,
@@ -141,6 +141,7 @@ fun LabeledSlider(
     valueText: String,
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    steps: Int = 0,
 ) {
     val palette = OrbitThemeTokens.palette
     Column(modifier.fillMaxWidth()) {
@@ -161,6 +162,7 @@ fun LabeledSlider(
             value = value,
             onValueChange = onChange,
             valueRange = range,
+            steps = steps,
             colors = SliderDefaults.colors(
                 thumbColor = palette.highlight,
                 activeTrackColor = palette.primary,

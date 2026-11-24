@@ -72,6 +72,10 @@ data class LauncherUiState(
     val favorites: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val recent: List<RecentEntry> = emptyList(),
+    /** Persisted per-app launch counts recorded by ORBIT itself. */
+    val launchCounts: Map<String, Int> = emptyMap(),
+    /** False until the first DataStore emission arrived (gates first-run UI against flicker). */
+    val settingsHydrated: Boolean = false,
     val groups: List<AppGroup> = emptyList(),
     val indexLetters: List<IndexLetter> = emptyList(),
     val orbitApps: List<AppEntry> = emptyList(),
@@ -162,6 +166,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         favorites = prefs.favorites,
                         hidden = prefs.hidden,
                         recent = prefs.recent,
+                        launchCounts = prefs.launchCounts,
                     )
                 }
                 recomputeLists()
@@ -172,7 +177,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsRepository.settings.collect { settings ->
                 val previous = _state.value.settings
-                _state.update { it.copy(settings = settings) }
+                _state.update { it.copy(settings = settings, settingsHydrated = true) }
                 if (previous.themeMode != settings.themeMode ||
                     previous.customAccent != settings.customAccent
                 ) {
@@ -183,6 +188,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     previous.usagePeriodDays != settings.usagePeriodDays
                 ) {
                     recomputeOrbit(forceUsageRefresh = previous.usagePeriodDays != settings.usagePeriodDays)
+                }
+                // The dock has exactly one source of truth (this settings flow); every change
+                // to it — add, remove, reorder, visibility — resolves the dock immediately.
+                if (previous.dockApps != settings.dockApps ||
+                    previous.dockEnabled != settings.dockEnabled ||
+                    previous.dockIconScale != settings.dockIconScale ||
+                    previous.dockLabels != settings.dockLabels
+                ) {
+                    refreshDock()
                 }
                 if (previous.widgetIds != settings.widgetIds) {
                     restoreWidgets(settings.widgetIds)
@@ -196,6 +210,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             refreshWallpaper()
         }
         observePackageChanges()
+        observeWallpaperChanges()
         refreshApps()
         refreshHomeRole()
         refreshPalette()
@@ -351,6 +366,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         if (BuildConfig.DEBUG) AppearanceProbe.apply = null
         repository.unregisterPackageChanges(packageCallback)
+        wallpaperChangedReceiver?.let { receiver ->
+            runCatching {
+                getApplication<Application>().unregisterReceiver(receiver)
+            }
+        }
         iconLoader.stop()
         wallpaperHandle?.close()
         widgetHost.stopListening()
@@ -392,7 +412,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun recomputeLists() {
         _state.update { state ->
-            val prefs = OrbitPreferences(state.favorites, state.hidden, state.recent)
+            val prefs = OrbitPreferences(state.favorites, state.hidden, state.recent, state.launchCounts)
             val groups = AppListOrganizer.buildGroups(state.apps, prefs, state.query, state.filter)
             state.copy(
                 groups = groups,
@@ -418,12 +438,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 usageCache = withContext(Dispatchers.IO) {
                     val system = usageRepository.signalsByPackage(state.settings.usagePeriodDays)
                         .orEmpty()
-                    mergeUsage(system, state.apps, state.recent)
+                    mergeUsage(system, state.apps, state.recent, state.launchCounts)
                 }
                 usageCacheAt = System.currentTimeMillis()
             }
             val settings = _state.value.settings
-            val prefs = OrbitPreferences(state.favorites, state.hidden, state.recent)
+            val prefs = OrbitPreferences(state.favorites, state.hidden, state.recent, state.launchCounts)
             val base = OrbitRanker.rank(
                 apps = state.apps,
                 prefs = prefs,
@@ -463,6 +483,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         recomputeOrbit(forceUsageRefresh = true)
     }
 
+    /**
+     * "Otomatik yerleşime dön": forgets the persisted arrangement and re-ranks purely from
+     * the placement mode (favourites stay pinned, everything else is scored again), instead
+     * of merely re-applying the arrangement that is already on screen.
+     */
+    fun resetToAutomaticPlacement() {
+        lastArrangementWritten = emptyList()
+        _state.update {
+            it.copy(settings = it.settings.copy(lastArrangement = emptyList()))
+        }
+        viewModelScope.launch {
+            settingsRepository.clearLastArrangement()
+            usageCacheAt = 0L
+            recomputeOrbit(forceUsageRefresh = true)
+        }
+    }
+
     private suspend fun persistArrangement(slots: List<OrbitSlot>) {
         val keys = slots.map { it.key }
         if (keys == lastArrangementWritten) return
@@ -475,12 +512,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         system: Map<String, UsageSignal>,
         apps: List<AppEntry>,
         recent: List<RecentEntry>,
+        launchCounts: Map<String, Int> = emptyMap(),
     ): Map<String, UsageSignal> {
         val own = HashMap<String, UsageSignal>()
         recent.forEach { entry ->
             own[entry.key] = UsageSignal(
                 key = entry.key,
-                launches = 1,
+                // Real persisted count, falling back to 1 for entries recorded before
+                // counters existed.
+                launches = launchCounts[entry.key] ?: 1,
                 lastLaunchAt = entry.launchedAt,
             )
         }
@@ -501,6 +541,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshHomeRole()
         refreshPalette()
         refreshWallpaper()
+        // Returning from the system Usage Access screen must re-check the grant once;
+        // nothing polls it continuously.
+        _state.update { it.copy(usageAccessGranted = usageRepository.hasUsageAccess()) }
         recomputeOrbit()
     }
 
@@ -577,6 +620,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             it.copy(settings = it.settings.copy(geometry = sanitized, presetName = presetName))
         }
         viewModelScope.launch { settingsRepository.setGeometry(sanitized, presetName) }
+        // The state was updated optimistically above, so the settings collector's
+        // previous-vs-new comparison cannot see this change — recompute the dial here.
+        // This is what makes a slot-count change redraw the Orbit immediately.
+        recomputeOrbit()
     }
 
     fun setGlowIntensity(value: Float) {
@@ -617,21 +664,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             postMessage("Dock dolu (en fazla ${OrbitSettings.DOCK_MAX_SLOTS} uygulama).")
             return
         }
-        viewModelScope.launch { settingsRepository.setDockApps(current + entry.key) }
+        // Atomic read-modify-write inside the DataStore transaction: two rapid adds can
+        // never read the same stale list and silently lose one of them.
+        viewModelScope.launch { settingsRepository.addDockApp(entry.key) }
     }
 
     fun removeFromDock(key: String) {
-        val current = _state.value.settings.dockApps
-        if (key !in current) return
-        viewModelScope.launch { settingsRepository.setDockApps(current - key) }
+        if (key !in _state.value.settings.dockApps) return
+        viewModelScope.launch { settingsRepository.removeDockApp(key) }
     }
 
     fun moveDockApp(from: Int, to: Int) {
-        val current = _state.value.settings.dockApps.toMutableList()
-        if (from !in current.indices || to !in current.indices || from == to) return
-        val item = current.removeAt(from)
-        current.add(to.coerceIn(0, current.size), item)
-        viewModelScope.launch { settingsRepository.setDockApps(current) }
+        viewModelScope.launch { settingsRepository.moveDockApp(from, to) }
+    }
+
+    /** Reorders the dock by the dragged app's stable key, never by a stale list index. */
+    fun moveDockAppKey(key: String, to: Int) {
+        viewModelScope.launch { settingsRepository.moveDockAppKey(key, to) }
     }
 
     fun setAnimationSpeed(speed: AnimationSpeed) {
@@ -842,15 +891,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * True when a system wallpaper exists, so the window can show the real one behind ORBIT.
      * Without a wallpaper (or on a device that cannot report one) ORBIT keeps painting its own
      * gradient, which is the documented fallback.
+     *
+     * A live wallpaper has no bitmap id, so `getWallpaperId() >= 0` alone reports "no
+     * wallpaper" for it and ORBIT would paint its opaque fallback over a perfectly valid
+     * live wallpaper. `wallpaperInfo != null` is the live-wallpaper case, so both are checked.
      */
     fun refreshWallpaper() {
         val context = getApplication<Application>()
         val hasWallpaper = runCatching {
-            WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM) >= 0
+            val manager = WallpaperManager.getInstance(context)
+            manager.wallpaperInfo != null ||
+                manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM) >= 0
         }.getOrDefault(false)
         if (_state.value.nativeWallpaper != hasWallpaper) {
             _state.update { it.copy(nativeWallpaper = hasWallpaper) }
         }
+    }
+
+    /**
+     * System broadcast (never exported) that fires when the wallpaper is set, replaced or
+     * cleared — including live wallpapers, which do not always produce a colour callback.
+     */
+    private var wallpaperChangedReceiver: android.content.BroadcastReceiver? = null
+
+    private fun observeWallpaperChanges() {
+        val context = getApplication<Application>()
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+                refreshWallpaper()
+                refreshPalette()
+            }
+        }
+        wallpaperChangedReceiver = receiver
+        val filter = android.content.IntentFilter(android.content.Intent.ACTION_WALLPAPER_CHANGED)
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.w(TAG, "wallpaper receiver registration failed", it) }
     }
 
     /** The first-run HOME card was dismissed; never show it again on this device. */

@@ -27,6 +27,8 @@ data class OrbitPreferences(
     val favorites: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val recent: List<RecentEntry> = emptyList(),
+    /** How many times ORBIT itself launched each app (persisted, survives restarts). */
+    val launchCounts: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -48,6 +50,7 @@ class SettingsRepository(context: Context) {
                 favorites = parseList(prefs[Keys.FAVORITES]),
                 hidden = prefs[Keys.HIDDEN].orEmpty(),
                 recent = parseRecent(prefs[Keys.RECENT]),
+                launchCounts = parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS]),
             )
         }
 
@@ -97,6 +100,11 @@ class SettingsRepository(context: Context) {
         val existing = parseRecent(prefs[Keys.RECENT]).filterNot { it.key == key }
         val updated = (listOf(RecentEntry(key, launchedAt)) + existing).take(MAX_RECENT)
         prefs[Keys.RECENT] = updated.joinToString("\n") { "${it.key}\t${it.launchedAt}" }
+        // Real launch counter: every successful launch by ORBIT increments it, so the
+        // "frequent" ranking uses an actual count instead of a constant 1.
+        val counts = parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS]).toMutableMap()
+        counts[key] = (counts[key] ?: 0) + 1
+        prefs[Keys.LAUNCH_COUNTS] = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
     }
 
     // ---------------------------------------------------------------- settings
@@ -139,6 +147,41 @@ class SettingsRepository(context: Context) {
             .distinct()
             .take(OrbitSettings.DOCK_MAX_SLOTS)
             .joinToString(SEPARATOR)
+    }
+
+    /** Adds [key] to the dock inside the same transaction that reads the current list. */
+    suspend fun addDockApp(key: String) = dataStore.edit { prefs ->
+        val current = parseList(prefs[Keys.DOCK_APPS]).toMutableList()
+        if (key in current) return@edit
+        if (current.size >= OrbitSettings.DOCK_MAX_SLOTS) return@edit
+        current.add(key)
+        prefs[Keys.DOCK_APPS] = current.joinToString(SEPARATOR)
+    }
+
+    /** Removes [key] from the dock inside the same transaction that reads the current list. */
+    suspend fun removeDockApp(key: String) = dataStore.edit { prefs ->
+        val current = parseList(prefs[Keys.DOCK_APPS])
+        if (key !in current) return@edit
+        prefs[Keys.DOCK_APPS] = (current - key).joinToString(SEPARATOR)
+    }
+
+    /** Moves the dock entry at [from] to [to] inside the same transaction. */
+    suspend fun moveDockApp(from: Int, to: Int) = dataStore.edit { prefs ->
+        val current = parseList(prefs[Keys.DOCK_APPS]).toMutableList()
+        if (from !in current.indices || to !in current.indices || from == to) return@edit
+        val item = current.removeAt(from)
+        current.add(to.coerceIn(0, current.size), item)
+        prefs[Keys.DOCK_APPS] = current.joinToString(SEPARATOR)
+    }
+
+    /** Moves the dock entry identified by its stable app [key] to [to]. */
+    suspend fun moveDockAppKey(key: String, to: Int) = dataStore.edit { prefs ->
+        val current = parseList(prefs[Keys.DOCK_APPS]).toMutableList()
+        val from = current.indexOf(key)
+        if (from < 0 || to !in current.indices || from == to) return@edit
+        val item = current.removeAt(from)
+        current.add(to.coerceIn(0, current.size), item)
+        prefs[Keys.DOCK_APPS] = current.joinToString(SEPARATOR)
     }
 
     suspend fun setDockIconScale(value: Float) = dataStore.edit { prefs ->
@@ -225,6 +268,11 @@ class SettingsRepository(context: Context) {
     /** Written only after an explicit ranking pass, never from a drag or a recomposition. */
     suspend fun setLastArrangement(keys: List<String>) = dataStore.edit { prefs ->
         prefs[Keys.LAST_ARRANGEMENT] = keys.take(12).joinToString(SEPARATOR)
+    }
+
+    /** Clears the persisted arrangement; the next ranking pass is fully automatic again. */
+    suspend fun clearLastArrangement() = dataStore.edit { prefs ->
+        prefs.remove(Keys.LAST_ARRANGEMENT)
     }
 
     suspend fun setWidgetIds(ids: List<Int>) = dataStore.edit { prefs ->
@@ -314,6 +362,17 @@ class SettingsRepository(context: Context) {
     private fun parseList(raw: String?): List<String> =
         raw.orEmpty().split(SEPARATOR).filter { it.isNotBlank() }
 
+    private fun parseLaunchCounts(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val out = HashMap<String, Int>()
+        raw.lineSequence().forEach { line ->
+            val key = line.substringBefore('\t', missingDelimiterValue = "")
+            val count = line.substringAfter('\t', missingDelimiterValue = "").toIntOrNull()
+            if (key.isNotBlank() && count != null && count > 0) out[key] = count
+        }
+        return out
+    }
+
     private fun parseRecent(raw: String?): List<RecentEntry> {
         if (raw.isNullOrBlank()) return emptyList()
         return raw.lineSequence()
@@ -330,6 +389,7 @@ class SettingsRepository(context: Context) {
         val FAVORITES = stringPreferencesKey("favorites_v1")
         val HIDDEN = stringSetPreferencesKey("hidden_v1")
         val RECENT = stringPreferencesKey("recent_v1")
+        val LAUNCH_COUNTS = stringPreferencesKey("launch_counts_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode_v1")
         val CUSTOM_ACCENT = intPreferencesKey("custom_accent_v1")
         val GEOMETRY = stringPreferencesKey("geometry_v1")

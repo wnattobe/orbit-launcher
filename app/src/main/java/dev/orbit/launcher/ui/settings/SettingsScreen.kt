@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.orbit.launcher.data.AppEntry
+import dev.orbit.launcher.data.IconProfile
+import dev.orbit.launcher.data.OrbitSettings
 import dev.orbit.launcher.domain.OrbitGeometryConfig
 import dev.orbit.launcher.domain.OrbitLayout
 import dev.orbit.launcher.domain.PlacementMode
@@ -57,6 +59,7 @@ import dev.orbit.launcher.ui.components.AppIconTile
 import dev.orbit.launcher.ui.components.OrbitDial
 import dev.orbit.launcher.ui.theme.OrbitColors
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
+import kotlin.math.roundToInt
 
 /** Settings destinations. The hub is the top level, everything else is one level deep. */
 enum class SettingsRoute(val title: String, val subtitle: String) {
@@ -435,9 +438,14 @@ private fun OrbitCustomizationSection(
                     "SPACIOUS" to "Geniş",
                     "MINIMAL" to "Minimal",
                 ),
-                selected = OrbitLayout.presetName(geometry),
+                // The persisted preset name, not a heuristic re-match: a custom geometry
+                // must not be displayed as a preset it no longer equals.
+                selected = settings.presetName,
                 onSelect = { name ->
-                    viewModel.applyGeometry(OrbitLayout.presetFor(name), name)
+                    // A size preset only changes the size scales; it must not overwrite a
+                    // custom slot count the user already chose.
+                    val preset = OrbitLayout.presetFor(name)
+                    viewModel.applyGeometry(preset.copy(slotCount = geometry.slotCount), name)
                 },
             )
         }
@@ -487,10 +495,15 @@ private fun OrbitCustomizationSection(
                 label = "Yörüngedeki uygulama sayısı",
                 value = geometry.slotCount.toFloat(),
                 range = OrbitGeometryConfig.MIN_SLOTS.toFloat()..OrbitGeometryConfig.MAX_SLOTS.toFloat(),
+                // Snap to whole slots: 5..10 in steps of 1.
+                steps = OrbitGeometryConfig.MAX_SLOTS - OrbitGeometryConfig.MIN_SLOTS - 1,
                 valueText = "${geometry.slotCount}",
                 onChange = {
                     viewModel.applyGeometry(
-                        geometry.copy(slotCount = it.toInt()),
+                        geometry.copy(slotCount = it.roundToInt().coerceIn(
+                            OrbitGeometryConfig.MIN_SLOTS,
+                            OrbitGeometryConfig.MAX_SLOTS,
+                        )),
                         "CUSTOM",
                     )
                 },
@@ -509,7 +522,9 @@ private fun AppsSection(
 ) {
     val palette = OrbitThemeTokens.palette
     var pickerOpen by remember { mutableStateOf(false) }
+    var dockPickerOpen by remember { mutableStateOf(false) }
     val settings = state.settings
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     SettingsPage(
         title = SettingsRoute.APPS.title,
@@ -562,7 +577,10 @@ private fun AppsSection(
                     modifier = Modifier
                         .background(palette.selectedChip, RoundedCornerShape(percent = 50))
                         .clickable {
-                            runCatching { viewModel.usageAccessIntent() }
+                            // Actually open Android's Usage Access settings; the grant is
+                            // re-checked once when ORBIT resumes (see onResume), never polled.
+                            runCatching { context.startActivity(viewModel.usageAccessIntent()) }
+                                .onFailure { viewModel.postMessage("Kullanım erişimi ayarları açılamadı.") }
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
@@ -595,20 +613,21 @@ private fun AppsSection(
         ) {
             state.orbitSlots.forEachIndexed { index, slot ->
                 val app = state.appsByKey[slot.key] ?: return@forEachIndexed
+                // Reordering must operate on the COMPLETE persisted favourite list, never on
+                // the visible slots: building the new order from orbitSlots would truncate
+                // favourites beyond the current slot count and delete them for good.
+                val favoriteIndex = state.favorites.indexOf(slot.key)
                 SlotRow(
                     index = index,
                     app = app,
                     icon = state.icons.panelIcon(app.key),
                     source = slot.source,
                     isFavorite = slot.source == SlotSource.FAVORITE,
-                    canMoveUp = index > 0 && slot.source == SlotSource.FAVORITE,
+                    canMoveUp = slot.source == SlotSource.FAVORITE && favoriteIndex > 0,
                     canMoveDown = slot.source == SlotSource.FAVORITE &&
-                        index < state.orbitSlots.count { it.source == SlotSource.FAVORITE } - 1,
+                        favoriteIndex in 0 until state.favorites.lastIndex,
                     onUp = {
-                        val favorites = state.orbitSlots
-                            .filter { it.source == SlotSource.FAVORITE }
-                            .map { it.key }
-                            .toMutableList()
+                        val favorites = state.favorites.toMutableList()
                         val current = favorites.indexOf(slot.key)
                         if (current > 0) {
                             val moved = favorites.removeAt(current)
@@ -617,10 +636,7 @@ private fun AppsSection(
                         }
                     },
                     onDown = {
-                        val favorites = state.orbitSlots
-                            .filter { it.source == SlotSource.FAVORITE }
-                            .map { it.key }
-                            .toMutableList()
+                        val favorites = state.favorites.toMutableList()
                         val current = favorites.indexOf(slot.key)
                         if (current in 0 until favorites.lastIndex) {
                             val moved = favorites.removeAt(current)
@@ -650,7 +666,7 @@ private fun AppsSection(
                     modifier = Modifier
                         .background(palette.glass, RoundedCornerShape(percent = 50))
                         .border(1.dp, palette.primary.copy(alpha = 0.2f), RoundedCornerShape(percent = 50))
-                        .clickable { viewModel.refreshOrbitNow() }
+                        .clickable { viewModel.resetToAutomaticPlacement() }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
                     Text(
@@ -667,36 +683,23 @@ private fun AppsSection(
             title = "Dock'a ekle",
             subtitle = "Dock açıkken seçtiğiniz uygulamalar alt çubukta görünür.",
         ) {
-            state.apps.take(12).forEach { app ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIconTile(
-                        icon = state.icons.panelIcon(app.key),
-                        label = app.label,
-                        size = 30.dp,
-                        corner = 9.dp,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        color = OrbitColors.TextSecondary,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val inDock = app.key in settings.dockApps
-                    Text(
-                        text = if (inDock) "Eklendi" else "Ekle",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = if (inDock) OrbitColors.TextMuted else palette.highlight,
-                        modifier = Modifier
-                            .clickable { if (inDock) viewModel.removeFromDock(app.key) else viewModel.addToDock(app) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
+            Text(
+                text = "Tüm uygulamalar arasından arayarak ekleyin: ${state.apps.size} uygulama · " +
+                    "${settings.dockApps.size}/${OrbitSettings.DOCK_MAX_SLOTS} yuva dolu",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                color = OrbitColors.TextMuted,
+            )
+            Box(
+                modifier = Modifier
+                    .background(palette.selectedChip, RoundedCornerShape(percent = 50))
+                    .clickable { dockPickerOpen = true }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Uygulama seç",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    color = OrbitColors.TextPrimary,
+                )
             }
         }
     }
@@ -706,8 +709,22 @@ private fun AppsSection(
             apps = state.apps,
             icons = state.icons,
             favorites = state.favorites,
+            onIconNeeded = { viewModel.requestIcon(it, IconProfile.PANEL) },
             onToggle = { app, pin -> viewModel.setFavorite(app, pin) },
             onDismiss = { pickerOpen = false },
+        )
+    }
+    if (dockPickerOpen) {
+        DockAppPickerSheet(
+            apps = state.apps,
+            icons = state.icons,
+            dockApps = settings.dockApps,
+            dockFull = settings.dockApps.size >= OrbitSettings.DOCK_MAX_SLOTS,
+            onIconNeeded = { viewModel.requestIcon(it, IconProfile.PANEL) },
+            onToggle = { app, add ->
+                if (add) viewModel.addToDock(app) else viewModel.removeFromDock(app.key)
+            },
+            onDismiss = { dockPickerOpen = false },
         )
     }
 }

@@ -32,11 +32,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +65,7 @@ fun DockSection(
 ) {
     val palette = OrbitThemeTokens.palette
     val settings = state.settings
+    var pickerOpen by remember { mutableStateOf(false) }
     SettingsPage(
         title = SettingsRoute.DOCK.title,
         subtitle = SettingsRoute.DOCK.subtitle,
@@ -130,41 +133,37 @@ fun DockSection(
         }
 
         Spacer(Modifier.height(12.dp))
-        SettingsCard(title = "Uygulama ekle") {
-            state.apps.take(16).forEach { app ->
-                val inDock = app.key in settings.dockApps
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIconTile(
-                        icon = state.icons.panelIcon(app.key),
-                        label = app.label,
-                        size = 28.dp,
-                        corner = 8.dp,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        color = OrbitColors.TextSecondary,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (inDock) "Eklendi" else "Ekle",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = if (inDock) OrbitColors.TextMuted else palette.highlight,
-                        modifier = Modifier
-                            .clickable {
-                                if (inDock) viewModel.removeFromDock(app.key) else viewModel.addToDock(app)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
+        SettingsCard(
+            title = "Uygulama ekle",
+            subtitle = "Tüm uygulamalar arasından arayın;ilk ${OrbitSettings.DOCK_MAX_SLOTS} tanesi yuva alır.",
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(palette.selectedChip, RoundedCornerShape(percent = 50))
+                    .clickable { pickerOpen = true }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Uygulama seç (${state.apps.size})",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    color = OrbitColors.TextPrimary,
+                )
             }
         }
+    }
+
+    if (pickerOpen) {
+        DockAppPickerSheet(
+            apps = state.apps,
+            icons = state.icons,
+            dockApps = settings.dockApps,
+            dockFull = settings.dockApps.size >= OrbitSettings.DOCK_MAX_SLOTS,
+            onIconNeeded = { viewModel.requestIcon(it, dev.orbit.launcher.data.IconProfile.PANEL) },
+            onToggle = { app, add ->
+                if (add) viewModel.addToDock(app) else viewModel.removeFromDock(app.key)
+            },
+            onDismiss = { pickerOpen = false },
+        )
     }
 }
 
@@ -197,16 +196,23 @@ fun WidgetsSection(
 ) {
     val context = LocalContext.current
     val palette = OrbitThemeTokens.palette
-    var pending by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
-    var pendingGrant by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
+    // rememberSaveable: the pending widget id survives configuration changes, so a
+    // rotation while the provider's configuration activity is in front cannot strand it.
+    var pendingId by rememberSaveable { mutableStateOf(-1) }
+    var pendingGrantId by rememberSaveable { mutableStateOf(-1) }
+    val pending: Pair<Int, AppWidgetProviderInfo>? =
+        if (pendingId >= 0) viewModel.widgetHost.infoFor(pendingId)?.let { pendingId to it } else null
+    val pendingGrant: Pair<Int, AppWidgetProviderInfo>? =
+        if (pendingGrantId >= 0) viewModel.widgetHost.infoFor(pendingGrantId)?.let { pendingGrantId to it } else null
 
     val configureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         val target = pending ?: return@rememberLauncherForActivityResult
-        pending = null
+        pendingId = -1
         // Keep the widget whenever it is still bound: several providers finish their
-        // configuration screen with RESULT_CANCELED even after saving.
+        // configuration screen with RESULT_CANCELED even after saving. A widget that never
+        // bound is removed instead of being persisted.
         if (result.resultCode == Activity.RESULT_OK || viewModel.widgetHost.isBound(target.first)) {
             viewModel.persistWidgetId(target.first)
         } else {
@@ -215,15 +221,20 @@ fun WidgetsSection(
     }
 
     fun launchConfigure(id: Int, info: AppWidgetProviderInfo) {
-        pending = id to info
+        pendingId = id
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
             component = info.configure
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
         }
         val ok = runCatching { configureLauncher.launch(intent) }.isSuccess
         if (!ok) {
-            pending = null
-            viewModel.persistWidgetId(id)
+            pendingId = -1
+            // Only persist when the bind actually succeeded; never save a failed widget.
+            if (viewModel.widgetHost.isBound(id)) {
+                viewModel.persistWidgetId(id)
+            } else {
+                viewModel.discardWidgetId(id)
+            }
         }
     }
 
@@ -235,7 +246,7 @@ fun WidgetsSection(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         val target = pendingGrant ?: return@rememberLauncherForActivityResult
-        pendingGrant = null
+        pendingGrantId = -1
         if (result.resultCode == Activity.RESULT_OK && viewModel.widgetHost.bind(target.first, target.second)) {
             if (viewModel.widgetHost.hasConfiguration(target.second)) {
                 launchConfigure(target.first, target.second)
@@ -261,14 +272,14 @@ fun WidgetsSection(
             return
         }
         // Not granted yet: ask the system instead of failing silently.
-        pendingGrant = id to info
+        pendingGrantId = id
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
         }
         val launched = runCatching { grantLauncher.launch(intent) }.isSuccess
         if (!launched) {
-            pendingGrant = null
+            pendingGrantId = -1
             viewModel.discardWidgetId(id)
             viewModel.postMessage("Bu cihazda widget bağlama izni açılamadı.")
         }
@@ -342,6 +353,22 @@ fun WidgetsSection(
         }
 
         Spacer(Modifier.height(12.dp))
+        var providerQuery by remember { mutableStateOf("") }
+        // Complete, searchable provider list: no arbitrary take() cap, so every installed
+        // widget provider is reachable regardless of its alphabetical position.
+        val filteredProviders = remember(providers, providerQuery) {
+            val q = providerQuery.trim()
+            if (q.isBlank()) {
+                providers
+            } else {
+                providers.filter { info ->
+                    dev.orbit.launcher.util.TurkishText.matches(
+                        viewModel.widgetHost.providerLabel(info),
+                        q,
+                    ) || dev.orbit.launcher.util.TurkishText.matches(info.provider.packageName, q)
+                }
+            }
+        }
         SettingsCard(title = "Widget ekle", subtitle = "${providers.size} sağlayıcı bulundu") {
             if (providers.isEmpty()) {
                 Text(
@@ -350,35 +377,73 @@ fun WidgetsSection(
                     color = OrbitColors.TextMuted,
                 )
             }
-            providers.take(24).forEach { info ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = providerQuery,
+                onValueChange = { providerQuery = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = OrbitColors.TextPrimary,
+                    fontSize = 13.sp,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.highlight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.glass, RoundedCornerShape(percent = 50))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .semantics {
+                        contentDescription = "Widget sağlayıcılarını ara"
+                    },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (providerQuery.isEmpty()) {
+                            Text(
+                                text = "Sağlayıcı ara...",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                color = OrbitColors.TextMuted,
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
+            Spacer(Modifier.height(6.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp),
+            ) {
+                items(filteredProviders, key = { it.provider.flattenToString() }) { info ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = viewModel.widgetHost.providerLabel(info),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                color = OrbitColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = info.provider.packageName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OrbitColors.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Text(
-                            text = viewModel.widgetHost.providerLabel(info),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                            color = OrbitColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = info.provider.packageName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OrbitColors.TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = "Ekle",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                            color = palette.highlight,
+                            modifier = Modifier
+                                .clickable { addWidget(info) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
-                    Text(
-                        text = "Ekle",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = palette.highlight,
-                        modifier = Modifier
-                            .clickable { addWidget(info) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
                 }
             }
         }
@@ -522,14 +587,17 @@ fun GesturesSection(
 
 @Composable
 fun AboutSection(onBack: () -> Unit) {
+    // Derived from the build, never hardcoded, so it can never drift from the APK.
+    val versionText = "Sürüm ${dev.orbit.launcher.BuildConfig.VERSION_NAME} " +
+        "(${dev.orbit.launcher.BuildConfig.VERSION_CODE})"
     SettingsPage(
         title = SettingsRoute.ABOUT.title,
-        subtitle = "ORBIT Launcher 1.1",
+        subtitle = "ORBIT Launcher $versionText",
         onBack = onBack,
     ) {
         SettingsCard(
             title = "ORBIT Launcher",
-            subtitle = "Sürüm 1.1 (2025)",
+            subtitle = versionText,
         ) {
             Text(
                 text = "Kotlin + Jetpack Compose ile yazılmış bir Android ana ekranı. " +
@@ -573,18 +641,138 @@ fun AboutSection(onBack: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------------------- app picker
+// ---------------------------------------------------------------------------- app pickers
+
+/**
+ * Shared searchable, complete app list used by both the Orbit pin picker and the dock
+ * picker. Every installed app is present (no take() cap), sorted with the Turkish collator,
+ * with a search field and panel-resolution icons requested on demand through the existing
+ * icon cache — the HOME-profile map alone only has icons for dial/dock apps.
+ */
+@Composable
+private fun SearchableAppList(
+    apps: List<AppEntry>,
+    icons: dev.orbit.launcher.data.IconStore,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    actionLabel: (AppEntry) -> String,
+    isActive: (AppEntry) -> Boolean,
+    onToggle: (AppEntry) -> Unit,
+    onIconNeeded: (AppEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = OrbitThemeTokens.palette
+    val sorted = remember(apps) {
+        apps.sortedWith { a, b -> dev.orbit.launcher.util.TurkishText.comparator().compare(a.label, b.label) }
+    }
+    val filtered = remember(sorted, query) {
+        val q = query.trim()
+        if (q.isBlank()) sorted
+        else sorted.filter { dev.orbit.launcher.util.TurkishText.matches(it.label, q) }
+    }
+    Column(modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(
+                color = OrbitColors.TextPrimary,
+                fontSize = 13.sp,
+            ),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.highlight),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.glass, RoundedCornerShape(percent = 50))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .semantics { contentDescription = "Uygulama ara" },
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Uygulama ara...",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            color = OrbitColors.TextMuted,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxWidth().heightIn(max = 460.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
+    ) {
+        items(filtered, key = { it.key }) { app ->
+            val icon = icons.panelIcon(app.key)
+            if (icon == null) onIconNeeded(app)
+            val active = isActive(app)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconTile(
+                    icon = icon,
+                    label = app.label,
+                    size = 30.dp,
+                    corner = 9.dp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = OrbitColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .background(
+                            if (active) {
+                                palette.selectedChip
+                            } else {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        OrbitColors.Glass.copy(alpha = 0.38f),
+                                        OrbitColors.Glass.copy(alpha = 0.22f),
+                                    ),
+                                )
+                            },
+                            RoundedCornerShape(percent = 50),
+                        )
+                        .border(
+                            1.dp,
+                            palette.primary.copy(alpha = 0.25f),
+                            RoundedCornerShape(percent = 50),
+                        )
+                        .clickable { onToggle(app) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = actionLabel(app),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (active) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrbitAppPickerSheet(
     apps: List<AppEntry>,
-    icons: Map<String, ImageBitmap>,
+    icons: dev.orbit.launcher.data.IconStore,
     favorites: List<String>,
+    onIconNeeded: (AppEntry) -> Unit,
     onToggle: (AppEntry, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = OrbitThemeTokens.palette
+    var query by remember { mutableStateOf("") }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = palette.surfaceTint,
@@ -605,63 +793,75 @@ fun OrbitAppPickerSheet(
             )
             Spacer(Modifier.height(10.dp))
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-        ) {
-            items(apps, key = { it.key }) { app ->
-                val pinned = app.key in favorites
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIconTile(
-                        icon = icons[app.key],
-                        label = app.label,
-                        size = 30.dp,
-                        corner = 9.dp,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        color = OrbitColors.TextPrimary,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                if (pinned) {
-                                    palette.selectedChip
-                                } else {
-                                    androidx.compose.ui.graphics.Brush.linearGradient(
-                                        listOf(
-                                            OrbitColors.Glass.copy(alpha = 0.38f),
-                                            OrbitColors.Glass.copy(alpha = 0.22f),
-                                        ),
-                                    )
-                                },
-                                RoundedCornerShape(percent = 50),
-                            )
-                            .border(
-                                1.dp,
-                                palette.primary.copy(alpha = 0.25f),
-                                RoundedCornerShape(percent = 50),
-                            )
-                            .clickable { onToggle(app, !pinned) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (pinned) "Sabit" else "Sabitle",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (pinned) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
-                        )
-                    }
-                }
-            }
+        SearchableAppList(
+            apps = apps,
+            icons = icons,
+            query = query,
+            onQueryChange = { query = it },
+            actionLabel = { app -> if (app.key in favorites) "Sabit" else "Sabitle" },
+            isActive = { it.key in favorites },
+            onToggle = { app -> onToggle(app, app.key !in favorites) },
+            onIconNeeded = onIconNeeded,
+        )
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+/** Searchable, complete dock app picker (replaces the old "first 12/16 apps" lists). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DockAppPickerSheet(
+    apps: List<AppEntry>,
+    icons: dev.orbit.launcher.data.IconStore,
+    dockApps: List<String>,
+    dockFull: Boolean,
+    onIconNeeded: (AppEntry) -> Unit,
+    onToggle: (AppEntry, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = OrbitThemeTokens.palette
+    var query by remember { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surfaceTint,
+        contentColor = OrbitColors.TextPrimary,
+        scrimColor = OrbitColors.Scrim.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Text(
+                text = "Dock'a ekle",
+                style = MaterialTheme.typography.titleMedium,
+                color = OrbitColors.TextPrimary,
+            )
+            Text(
+                text = "${dockApps.size}/${OrbitSettings.DOCK_MAX_SLOTS} yuva dolu" +
+                    if (dockFull) " — eklemek için önce birini çıkarın." else ".",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                color = OrbitColors.TextMuted,
+            )
+            Spacer(Modifier.height(10.dp))
         }
+        SearchableAppList(
+            apps = apps,
+            icons = icons,
+            query = query,
+            onQueryChange = { query = it },
+            actionLabel = { app ->
+                when {
+                    app.key in dockApps -> "Çıkar"
+                    dockFull -> "Dolu"
+                    else -> "Ekle"
+                }
+            },
+            isActive = { it.key in dockApps },
+            onToggle = { app ->
+                val add = app.key !in dockApps
+                if (add && dockFull) return@SearchableAppList
+                onToggle(app, add)
+            },
+            onIconNeeded = onIconNeeded,
+        )
         Spacer(Modifier.height(20.dp))
     }
 }

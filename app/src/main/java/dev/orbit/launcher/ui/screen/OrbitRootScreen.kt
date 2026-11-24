@@ -305,7 +305,7 @@ fun OrbitRoot(
                     onRequestDefaultHome = { requestDefaultHome() },
                     onDockAppClick = { openApp(it) },
                     onDockAppLongClick = { actionTarget = it },
-                    onDockMove = { from, to -> viewModel.moveDockApp(from, to) },
+                    onDockMove = { key, to -> viewModel.moveDockAppKey(key, to) },
                     onRemoveWidget = { viewModel.removeWidget(it) },
                 )
             }

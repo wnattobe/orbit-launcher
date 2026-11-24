@@ -60,7 +60,7 @@ fun OrbitHomeScreen(
     onRequestDefaultHome: () -> Unit,
     onDockAppClick: (AppEntry) -> Unit,
     onDockAppLongClick: (AppEntry) -> Unit,
-    onDockMove: (Int, Int) -> Unit,
+    onDockMove: (String, Int) -> Unit,
     onRemoveWidget: (Int) -> Unit,
     modifier: Modifier = Modifier,
     openProgress: () -> Float = { 0f },
