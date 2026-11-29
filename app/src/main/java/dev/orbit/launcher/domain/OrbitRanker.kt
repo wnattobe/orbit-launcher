@@ -11,22 +11,25 @@ enum class PlacementMode(val id: String, val label: String, val description: Str
     HYBRID(
         "HYBRID",
         "Hibrit",
-        "Sabit favoriler + sık kullanılan ve son açılan uygulamalar",
+        "Favoriler sabit kalır, kalan yuvalar en çok ve en son kullanılanlarla dolar. " +
+            "Sıra korunur: yalnızca yörüngeden düşen uygulamanın yeri değişir",
     ),
     FAVORITES_ONLY(
         "FAVORITES_ONLY",
         "Yalnızca favoriler",
-        "Yörüngede sadece elle seçtiğin uygulamalar görünür",
+        "Yörüngede sadece elle seçtiğin favoriler görünür",
     ),
     FREQUENT(
         "FREQUENT",
         "En sık kullanılan",
-        "Kullanım sıklığına göre otomatik seçim",
+        "Yuvalar en çok açtığın uygulamalarla dolar; favoriler sabit kalmaz. " +
+            "Sıra korunur: yalnızca yörüngeden düşen uygulamanın yeri değişir",
     ),
     RECENT(
         "RECENT",
         "En son açılan",
-        "En yeni uygulamalar yörüngenin başına gelir",
+        "Yörünge en son açtığın uygulamaları tutar. Açtığın uygulama zaten yörüngedeyse yerinde kalır; " +
+            "yalnızca en eski açılan düşer ve yerine yenisi gelir",
     ),
     ;
 
@@ -143,6 +146,13 @@ object OrbitRanker {
             picked[key] = OrbitSlot(key, source, score)
         }
 
+        // HYBRID guarantee: the app opened most recently always owns a slot (as long as one is not
+        // reserved for a favourite). Long-term scores would otherwise keep a freshly opened app
+        // out of the dial, so opening a new app looked like nothing happened at all.
+        if (mode == PlacementMode.HYBRID) {
+            anchorInHybrid(picked, available, favorites, usage, prefs, limit, now, periodDays, byKey)
+        }
+
         // Safety net: still empty slots are filled in a stable order (recent, then alphabet).
         if (picked.size < limit) {
             prefs.recent.forEach { recent ->
@@ -200,25 +210,93 @@ object OrbitRanker {
     }
 
     /**
-     * Ranked list with slot sources, honouring a previously persisted arrangement for apps that
-     * are still valid. Used so a restart shows the same dial instead of a partially recomputed one.
+     * Keeps the dial calm: apps that are already on the ring and still belong there keep their
+     * exact position, and only the slot of an app that dropped out of the ranking is refilled.
+     *
+     * Why: a pure ranking reorders the whole ring on every launch, which reads as the home screen
+     * "jumping" right after a tap. With this rule a launch that does not change the set of apps
+     * moves nothing at all, and a launch that does change it swaps a single icon.
+     *
+     * The caller is responsible for skipping this when the rule itself changed (placement mode,
+     * favourites or slot count): then the ranking must be applied as-is.
      */
-    fun applyPreviousArrangement(
+    fun preserveSlots(
         ranked: List<OrbitSlot>,
-        previous: List<String>,
+        current: List<OrbitSlot>,
         limit: Int,
     ): List<OrbitSlot> {
-        if (previous.isEmpty() || ranked.isEmpty()) return ranked
-        val byKey = ranked.associateBy { it.key }
-        val restored = previous.mapNotNull { byKey[it] }.distinctBy { it.key }
-        // Keep pinned favourites in their persisted slots; append anything new at the end.
-        val pins = ranked.filter { it.source == SlotSource.FAVORITE }
-        val pinKeys = pins.mapTo(mutableSetOf()) { it.key }
-        val rest = restored.filterNot { it.key in pinKeys }
-        val merged = (pins + rest).distinctBy { it.key }.take(limit)
-        if (merged.size >= limit) return merged
-        val mergedKeys = merged.mapTo(mutableSetOf()) { it.key }
-        return merged + ranked.filterNot { it.key in mergedKeys }.take(limit - merged.size)
+        if (limit <= 0) return emptyList()
+        val target = ranked.take(limit)
+        if (current.isEmpty()) return target
+
+        val pending = LinkedHashMap<String, OrbitSlot>()
+        target.forEach { pending[it.key] = it }
+        val result = arrayOfNulls<OrbitSlot>(limit)
+
+        // 1) Everything that sits in a slot today and still belongs to the target set stays.
+        current.take(limit).forEachIndexed { index, slot ->
+            result[index] = pending.remove(slot.key)
+        }
+        // 2) A favourite always keeps a slot even if usage moved it off the ring meanwhile.
+        target.filter { it.source == SlotSource.FAVORITE }.forEach { favourite ->
+            if (result.none { it?.key == favourite.key }) {
+                val free = result.indexOfFirst { it == null }
+                if (free >= 0) {
+                    result[free] = favourite
+                    pending.remove(favourite.key)
+                }
+            }
+        }
+        // 3) The freed slots are filled in ranking order: the newcomer takes the exact position of
+        //    the app that left, so nothing else shifts.
+        var cursor = 0
+        pending.values.forEach { next ->
+            while (cursor < limit && result[cursor] != null) cursor++
+            if (cursor < limit) result[cursor] = next
+        }
+        return result.filterNotNull()
+    }
+
+    /**
+     * Ensures the most recently opened app is on the dial in HYBRID mode by replacing the weakest
+     * automatic slot. Favourites are never touched, and a dial that has a free slot is left alone.
+     */
+    private fun anchorInHybrid(
+        picked: LinkedHashMap<String, OrbitSlot>,
+        available: Map<String, AppEntry>,
+        favorites: List<AppEntry>,
+        usage: Map<String, UsageSignal>,
+        prefs: OrbitPreferences,
+        limit: Int,
+        now: Long,
+        periodDays: Int,
+        byKey: Map<String, AppEntry>,
+    ) {
+        if (limit <= favorites.size) return
+        val newest = newestKey(available, usage, prefs) ?: return
+        if (newest in picked) return
+        // The weakest automatic slot is the last one that is not a favourite.
+        val weakest = picked.values.lastOrNull { it.source != SlotSource.FAVORITE } ?: return
+        val score = scoreOf(newest, usage, now, periodDays)
+        val replaced = picked.mapValues { (key, slot) ->
+            if (key == weakest.key) OrbitSlot(newest, SlotSource.RECENT, score) else slot
+        }
+        picked.clear()
+        picked.putAll(replaced)
+    }
+
+    /** Key of the app with the newest launch time, using ORBIT's own history as the fallback. */
+    private fun newestKey(
+        available: Map<String, AppEntry>,
+        usage: Map<String, UsageSignal>,
+        prefs: OrbitPreferences,
+    ): String? {
+        available.keys.asSequence()
+            .map { key -> key to (usage[key]?.lastLaunchAt ?: 0L) }
+            .filter { it.second > 0L }
+            .maxByOrNull { it.second }
+            ?.let { return it.first }
+        return prefs.recent.firstOrNull { it.key in available }?.key
     }
 
     /**

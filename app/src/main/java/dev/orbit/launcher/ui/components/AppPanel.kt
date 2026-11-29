@@ -39,8 +39,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -182,6 +184,11 @@ fun AppPanel(
                     onClick = { onFilterChange(AppFilter.FAVORITES) },
                 )
                 FilterChipItem(
+                    label = AppFilter.FREQUENT.label,
+                    selected = state.filter == AppFilter.FREQUENT,
+                    onClick = { onFilterChange(AppFilter.FREQUENT) },
+                )
+                FilterChipItem(
                     label = AppFilter.RECENT.label,
                     selected = state.filter == AppFilter.RECENT,
                     onClick = { onFilterChange(AppFilter.RECENT) },
@@ -246,6 +253,16 @@ private fun PanelList(
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // A letter picked while the list showed "no results": the query is cleared first, then the
+    // jump runs once the full list is composed.
+    var pendingLetter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(items, pendingLetter) {
+        val target = pendingLetter ?: return@LaunchedEffect
+        if (items.isEmpty()) return@LaunchedEffect
+        val index = letterStarts[target]
+        pendingLetter = null
+        if (index != null) listState.scrollToItem(index)
+    }
 
     // Predictive prefetch. It runs on a snapshot flow -- never inside composition -- and turns the
     // visible window into four queues: what is on screen, where a running fling is predicted to
@@ -345,27 +362,49 @@ private fun PanelList(
                     state.isEmptyDevice -> "Cihazda başlatılabilir uygulama bulunamadı" to
                         "Uygulama izinlerini ve yüklemeleri kontrol edip yeniden deneyin."
                     state.query.isNotBlank() -> "Sonuç bulunamadı" to
-                        "\"${state.query}\" ile eşleşen uygulama yok."
+                        "\"${state.query}\" ile eşleşen uygulama yok. Sağdaki harflerden birine dokunarak göz atabilirsiniz."
                     state.filter == AppFilter.FAVORITES -> "Henüz favori yok" to
                         "Bir uygulamaya uzun basıp favorilere ekleyin."
+                    state.filter == AppFilter.FREQUENT -> "Henüz sık kullanılan yok" to
+                        "Açtığınız uygulamalar burada kullanım sırasına göre listelenir."
+                    state.filter == AppFilter.RECENT -> "Henüz açılan uygulama yok" to
+                        "Bir uygulama açtığınızda en son açtığınız uygulama burada görünür."
                     state.filter == AppFilter.HIDDEN -> "Gizli uygulama yok" to
                         "Uygulamaları uzun basıp gizleyebilirsiniz."
                     else -> "Liste boş" to null
                 }
-                PanelEmptyState(
-                    title = title,
-                    subtitle = subtitle,
-                    actionLabel = when {
-                        state.isEmptyDevice -> "Yeniden dene"
-                        state.query.isNotBlank() -> "Aramayı temizle"
-                        else -> null
-                    },
-                    onAction = when {
-                        state.isEmptyDevice -> onRetry
-                        state.query.isNotBlank() -> onClearQuery
-                        else -> null
-                    },
-                )
+                Box(Modifier.fillMaxSize()) {
+                    PanelEmptyState(
+                        title = title,
+                        subtitle = subtitle,
+                        actionLabel = when {
+                            state.isEmptyDevice -> "Yeniden dene"
+                            state.query.isNotBlank() -> "Aramayı temizle"
+                            else -> null
+                        },
+                        onAction = when {
+                            state.isEmptyDevice -> onRetry
+                            state.query.isNotBlank() -> onClearQuery
+                            else -> null
+                        },
+                        modifier = Modifier.padding(end = OrbitDimens.AlphabetWidth),
+                    )
+                    // The A-Z strip stays while the list is empty: tapping or dragging a letter
+                    // clears the search and jumps to that section instead of making the user
+                    // reopen the panel and retype nothing.
+                    AlphabetIndex(
+                        letters = state.indexLetters,
+                        activeLetter = null,
+                        onLetterSelected = { letter ->
+                            onClearQuery()
+                            pendingLetter = letter
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .padding(vertical = 6.dp),
+                    )
+                }
             }
 
             else -> {

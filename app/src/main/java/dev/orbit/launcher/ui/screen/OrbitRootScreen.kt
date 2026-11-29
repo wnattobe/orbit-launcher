@@ -452,6 +452,19 @@ fun OrbitRoot(
                         actionTarget = null
                     },
                     onAppInfo = { openAppInfo(app) },
+                    // Work-profile apps cannot be removed from this user's launcher: the platform
+                    // dialog would only fail, so the action is not offered there.
+                    onUninstall = if (app.isWorkProfile) {
+                        null
+                    } else {
+                        {
+                            actionTarget = null
+                            val opened = runCatching {
+                                context.startActivity(viewModel.uninstallIntent(app))
+                            }.isSuccess
+                            if (!opened) viewModel.postMessage("Silme ekranı açılamadı.")
+                        }
+                    },
                 )
             }
         }

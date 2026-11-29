@@ -43,6 +43,8 @@ data class OrbitSettings(
     val showRing: Boolean = true,
     val placementMode: PlacementMode = PlacementMode.HYBRID,
     val usagePeriodDays: Int = 30,
+    /** How many apps the panel's "Sık Kullanılan" list shows. */
+    val frequentLimit: Int = DEFAULT_FREQUENT_LIMIT,
     val dockEnabled: Boolean = false,
     val dockApps: List<String> = emptyList(),
     val dockIconScale: Float = 1f,
@@ -71,5 +73,15 @@ data class OrbitSettings(
         const val DOCK_MIN_SLOTS = 3
         val GESTURE_BAND_MIN = 32
         val GESTURE_BAND_MAX = 84
+
+        const val DEFAULT_FREQUENT_LIMIT = 12
+        const val FREQUENT_LIMIT_MIN = 6
+        const val FREQUENT_LIMIT_MAX = 24
+
+        /** Options offered in Settings > Uygulamalar. */
+        val FREQUENT_LIMIT_OPTIONS = listOf(6, 12, 18, 24)
+
+        /** Clamps a persisted or user-picked list length into the supported range. */
+        fun sanitizeFrequentLimit(value: Int): Int = value.coerceIn(FREQUENT_LIMIT_MIN, FREQUENT_LIMIT_MAX)
     }
 }

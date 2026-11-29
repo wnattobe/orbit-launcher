@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -93,12 +94,58 @@ class LauncherAppsRepository(context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
-    /** Notifies when apps are installed/removed/updated so the list stays live. */
-    /** [onChanged] receives the package name when the platform knows it, or null otherwise. */
-    fun registerPackageChanges(onChanged: (String?) -> Unit): LauncherApps.Callback? {
+    /**
+     * Opens the platform's uninstall confirmation for [entry].
+     *
+     * A launcher cannot and must not remove another app silently: the system owns that dialog and
+     * the user confirms it there. ORBIT only has to name the package and then react to the package
+     * broadcast it already listens to (`registerPackageChanges`).
+     */
+    fun uninstallIntent(entry: AppEntry): Intent = Intent(Intent.ACTION_DELETE).apply {
+        data = android.net.Uri.fromParts("package", entry.packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
+     * Subset of [keys] whose app is genuinely uninstalled for the profile encoded in the key.
+     *
+     * Disabled apps, temporarily unavailable volumes and profiles this launcher may not inspect
+     * are all kept: an uninstalled package is the only state that certainly cannot come back on
+     * its own, so it is the only safe state to prune persisted user data from.
+     */
+    fun uninstalledKeys(keys: Collection<String>): Set<String> {
+        val la = launcherApps ?: return emptySet()
+        val um = userManager ?: return emptySet()
+        // A profile that is currently off or removed is not queryable; keep its keys until the
+        // profile is back, so turning a work profile off cannot silently empty the dock.
+        val profiles = runCatching { la.profiles }.getOrNull().orEmpty()
+        return keys.filterTo(HashSet()) { key ->
+            val packageName = key.substringBefore('/')
+            val serial = key.substringAfterLast('#', "").toLongOrNull() ?: return@filterTo false
+            val user = runCatching { um.getUserForSerialNumber(serial) }.getOrNull()
+                ?: return@filterTo false
+            if (user !in profiles) return@filterTo false
+            val lookup = runCatching { la.getApplicationInfo(packageName, 0, user) }
+            lookup.isFailure && lookup.exceptionOrNull() is PackageManager.NameNotFoundException
+        }
+    }
+
+    /**
+     * Notifies when apps are installed/removed/updated so the list stays live.
+     * [onChanged] receives the package name when the platform knows it, or null otherwise.
+     * [onRemoved] additionally names the user, but only for a real uninstall (not a replace or a
+     * temporarily unavailable volume), which is what makes it safe to prune persisted dock keys.
+     */
+    fun registerPackageChanges(
+        onChanged: (String?) -> Unit,
+        onRemoved: (packageName: String, user: UserHandle) -> Unit = { _, _ -> },
+    ): LauncherApps.Callback? {
         val la = launcherApps ?: return null
         val callback = object : LauncherApps.Callback() {
-            override fun onPackageRemoved(packageName: String, user: UserHandle) = onChanged(packageName)
+            override fun onPackageRemoved(packageName: String, user: UserHandle) {
+                onRemoved(packageName, user)
+                onChanged(packageName)
+            }
             override fun onPackageAdded(packageName: String, user: UserHandle) = onChanged(packageName)
             override fun onPackageChanged(packageName: String, user: UserHandle) = onChanged(packageName)
             override fun onPackagesAvailable(

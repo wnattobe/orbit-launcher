@@ -140,19 +140,11 @@ fun DockSection(
             title = "Uygulama ekle",
             subtitle = "Tüm uygulamalar arasından arayın; ilk ${OrbitSettings.DOCK_MAX_SLOTS} tanesi yuva alır.",
         ) {
-            Box(
-                modifier = Modifier
-                    .background(palette.selectedChip, RoundedCornerShape(percent = 50))
-                    .clickable { pickerOpen = true }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = "Uygulama seç (${state.apps.size})",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    color = OrbitColors.TextPrimary,
-                )
-            }
+            PillButton(
+                label = "Uygulama seç (${state.apps.size})",
+                style = PillStyle.Filled,
+                onClick = { pickerOpen = true },
+            )
         }
     }
 
@@ -315,21 +307,13 @@ fun WidgetsSection(
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                     color = OrbitColors.TextMuted,
                 )
-                Box(
-                    modifier = Modifier
-                        .background(palette.selectedChip, RoundedCornerShape(percent = 50))
-                        .clickable {
-                            runCatching { context.startActivity(viewModel.homeSettingsIntent()) }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        text = "Ana ekran ayarları",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = OrbitColors.TextPrimary,
-                    )
-                }
+                PillButton(
+                    label = "Ana ekran ayarları",
+                    style = PillStyle.Filled,
+                    onClick = {
+                        runCatching { context.startActivity(viewModel.homeSettingsIntent()) }
+                    },
+                )
             }
             Text(
                 text = "${state.settings.widgetIds.size}/${OrbitWidgetHost.MAX_WIDGETS} widget ekli",

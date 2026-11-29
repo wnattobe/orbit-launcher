@@ -82,7 +82,7 @@ alınmaz; kullanıcı onaylar.
 | Alan | Ne geldi |
 | --- | --- |
 | Yörünge | Uyarlanabilir çap/ikon/merkez/kalınlık/aralık; 5–10 yuva (varsayılan 8); canlı önizleme; 4 hazır boyut (Kompakt, Dengeli, Geniş, Minimal); tüm değerler aşırı uçlarda bile taşmıyor |
-| Akıllı yerleşim | Hibrit / Yalnızca favoriler / Sık kullanılan / Son açılan modları, 7–30 gün penceresi, deterministik ağırlıklı sıralama (favori sabit + sıklık + tazelik), yenileme yalnızca `onResume`/elle/zamanlanmış |
+| Akıllı yerleşim | Hibrit / Yalnızca favoriler / Sık kullanılan / Son açılan modları (Ayarlar'ın ilk kartı), 7–30 gün penceresi, deterministik ağırlıklı sıralama (favori sabit + sıklık + tazelik). Kural yalnızca **üyeliği** belirler: yuvalar sabit kalır, sadece yörüngeden düşen uygulamanın yuvası yenilenir; Hibrit'te en son açılan uygulama her zaman bir yuva alır |
 | Kullanım verisi | İsteğe bağlı `UsageStatsManager`; izin verilmezse launcher kendi açtığı uygulamalarla çalışmaya devam eder |
 | Favoriler | Yörüngede sabitleme, ok tuşlarıyla sıra değiştirme, kaldırma; panelden uzun basışla "Yörüngede öne al" |
 | Dock | 3–5 yuva, uzun basıp sürükleyerek sıralama, ikon boyutu, etiket aç/kapa, DataStore'da kalıcı |
@@ -112,9 +112,11 @@ alınmaz; kullanıcı onaylar.
 * **Kenar hareketi:** ekranın sağ bandında (varsayılan 46 dp, ayarlanabilir) başlayan yatay
   sürükleme paneli açar; dikey hareketler ve ekran ortasından başlayan hareketler yok sayılır.
   Tutamaç 48 dp dokunma hedefiyle hem düğme hem sürükleme kaynağıdır.
-* **Panel içi:** arama (filtreden bağımsız, tüm uygulamalarda arar), `Tümü / Favoriler / Son /
-  Gizli` filtreleri, harf başlıklı liste, sağdaki Türkçe A–Z indeksi, uzun basınca eylem
-  sayfası (Aç / Favorilere ekle / Yörüngede öne al / Dock'a ekle / Uygulama bilgisi / Gizle).
+* **Panel içi:** arama (filtreden bağımsız, tüm uygulamalarda arar), `Tümü / Favoriler / Sık
+  Kullanılan / Son / Gizli` filtreleri, harf başlıklı liste, sağdaki Türkçe A–Z indeksi (tüm harfler
+  aynı renkte), uzun basınca eylem sayfası (Aç / Favorilere ekle / Yörüngede öne al / Dock'a ekle /
+  Uygulama bilgisi / Gizle). Sonuçsuz aramada A–Z şeridi kalır; harfe dokunmak aramayı temizleyip o
+  bölüme atlar. "Sık Kullanılan" listesinin uzunluğu Ayarlar'dan (6/12/18/24) seçilir.
 * **Erişilebilirlik:** tüm ikon ve düğmeler `contentDescription` taşır, dokunma hedefleri
   ≥ 48 dp, sabit piksel yok (her ölçü token + `BoxWithConstraints`).
 

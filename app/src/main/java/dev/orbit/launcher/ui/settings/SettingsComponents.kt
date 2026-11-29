@@ -1,8 +1,15 @@
 package dev.orbit.launcher.ui.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,10 +34,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -45,6 +57,7 @@ import dev.orbit.launcher.ui.components.GlassIconButton
 import dev.orbit.launcher.ui.theme.OrbitColors
 import dev.orbit.launcher.ui.theme.OrbitPalette
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
+import dev.orbit.launcher.ui.theme.rememberAnimationsEnabled
 
 /** Scrollable settings page with a back arrow and a gradient title. */
 @Composable
@@ -86,11 +99,6 @@ fun SettingsPage(
                     )
                 }
             }
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .background(palette.accentBrush, CircleShape),
-            )
         }
         Spacer(Modifier.height(16.dp))
         content()
@@ -166,7 +174,12 @@ fun LabeledSlider(
             colors = SliderDefaults.colors(
                 thumbColor = palette.highlight,
                 activeTrackColor = palette.primary,
-                inactiveTrackColor = OrbitColors.Glass.copy(alpha = 0.5f),
+                // A near-invisible inactive track reads as a detached thumb and a stray dot at the
+                // end of the control, so the unfilled part keeps a clearly lighter tone.
+                inactiveTrackColor = OrbitColors.TextMuted.copy(alpha = 0.38f),
+                disabledInactiveTrackColor = OrbitColors.TextMuted.copy(alpha = 0.2f),
+                disabledActiveTrackColor = palette.primary.copy(alpha = 0.4f),
+                disabledThumbColor = palette.highlight.copy(alpha = 0.4f),
             ),
         )
     }
@@ -263,22 +276,44 @@ private fun OptionChip(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(percent = 50)
+    val animationsEnabled = rememberAnimationsEnabled()
+    // Selection is a colour change, not a layout change: the chip keeps its 48 dp box so rows
+    // never jump while the fill and the label cross-fade.
+    val glassBrush = remember {
+        Brush.verticalGradient(
+            listOf(OrbitColors.Glass.copy(alpha = 0.35f), OrbitColors.Glass.copy(alpha = 0.2f)),
+        )
+    }
+    val selectedFraction by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
+        label = "chip-selection",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (isSelected) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+        animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
+        label = "chip-label",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            Color.Transparent
+        } else {
+            palette.primary.copy(alpha = 0.2f)
+        },
+        animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
+        label = "chip-border",
+    )
     Box(
         modifier = modifier
-            .background(
-                brush = if (isSelected) palette.selectedChip else Brush.linearGradient(
-                    listOf(
-                        OrbitColors.Glass.copy(alpha = 0.35f),
-                        OrbitColors.Glass.copy(alpha = 0.2f),
-                    ),
-                ),
-                shape = shape,
-            )
-            .border(
-                1.dp,
-                if (isSelected) Color.Transparent else palette.primary.copy(alpha = 0.2f),
-                shape,
-            )
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .drawBehind {
+                drawRect(brush = glassBrush)
+                if (selectedFraction > 0f) {
+                    drawRect(brush = palette.selectedChip, alpha = selectedFraction)
+                }
+            }
+            .border(1.dp, borderColor, shape)
             // mergeDescendants: the chip's own Text is a second node with the same label
             // otherwise, so a screen reader announced and focused every option twice
             // (measured in the accessibility dump: "Orijinal", "Orijinal").
@@ -287,14 +322,98 @@ private fun OptionChip(
                 contentDescription = label
             }
             .clickable { onClick() }
-            .padding(vertical = 9.dp, horizontal = 6.dp)
-            .heightIn(min = 48.dp),
+            .padding(vertical = 10.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-            color = if (isSelected) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 12.sp,
+                fontWeight = if (selectedFraction > 0.5f) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * Pill button used across the settings screens.
+ *
+ * The label is centred inside a fixed 48 dp control: the minimum height is applied BEFORE the
+ * padding, so the text can never end up sitting at the top of a taller pill (the previous inline
+ * implementations put `padding` before `heightIn(min = 48.dp)` and used a Box without content
+ * alignment, which made short labels look top-aligned inside ~66 dp tall pills).
+ */
+enum class PillStyle { Filled, Outlined }
+
+@Composable
+fun PillButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: PillStyle = PillStyle.Outlined,
+    enabled: Boolean = true,
+) {
+    val palette = OrbitThemeTokens.palette
+    val shape = RoundedCornerShape(percent = 50)
+    val animationsEnabled = rememberAnimationsEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && animationsEnabled) 0.97f else 1f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        label = "pill-scale",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(
+                brush = if (style == PillStyle.Filled) {
+                    palette.selectedChip
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            OrbitColors.Glass.copy(alpha = 0.40f),
+                            OrbitColors.Glass.copy(alpha = 0.22f),
+                        ),
+                    )
+                },
+                shape = shape,
+            )
+            .border(
+                width = 1.dp,
+                color = if (style == PillStyle.Filled) Color.Transparent else palette.primary.copy(alpha = 0.22f),
+                shape = shape,
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 13.sp,
+                fontWeight = if (style == PillStyle.Filled) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = if (style == PillStyle.Filled) {
+                OrbitColors.TextPrimary
+            } else {
+                OrbitColors.TextSecondary
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

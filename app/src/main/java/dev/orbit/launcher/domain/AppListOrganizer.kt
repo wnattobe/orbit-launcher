@@ -8,6 +8,7 @@ import java.util.Locale
 enum class AppFilter(val label: String) {
     ALL("Tümü"),
     FAVORITES("Favoriler"),
+    FREQUENT("Sık Kullanılan"),
     RECENT("Son"),
     HIDDEN("Gizli"),
 }
@@ -25,11 +26,21 @@ object AppListOrganizer {
 
     const val ORBIT_SLOTS = 8
 
+    /** How many apps the "Sık Kullanılan" list shows; the rest are only one tap away in Tümü. */
+    const val FREQUENT_LIMIT = 12
+
+    /**
+     * @param usage merged launch statistics by app key (ORBIT's own history plus the optional
+     *   system Usage Access data). Empty is fine: recent/frequent then rely on [prefs] alone.
+     * @param frequentLimit how many apps the "Sık Kullanılan" list holds (user setting).
+     */
     fun buildGroups(
         apps: List<AppEntry>,
         prefs: OrbitPreferences,
         query: String,
         filter: AppFilter,
+        usage: Map<String, UsageSignal> = emptyMap(),
+        frequentLimit: Int = FREQUENT_LIMIT,
     ): List<AppGroup> {
         // A search always looks at every app: typing a name should not be limited by whichever
         // chip happens to be selected ("Son" never contains an app you have not opened yet).
@@ -61,14 +72,98 @@ object AppListOrganizer {
                 if (ordered.isEmpty()) emptyList() else listOf(AppGroup(letter = "", apps = ordered))
             }
 
+            AppFilter.FREQUENT -> {
+                val ordered = frequentApps(visible, prefs, usage, frequentLimit)
+                if (ordered.isEmpty()) emptyList() else listOf(AppGroup(letter = "", apps = ordered))
+            }
+
             AppFilter.RECENT -> {
-                val byKey = visible.associateBy { it.key }
-                val ordered = prefs.recent.mapNotNull { byKey[it.key] }.distinctBy { it.key }
+                val ordered = recentApps(visible, prefs, usage)
                 if (ordered.isEmpty()) emptyList() else listOf(AppGroup(letter = "", apps = ordered))
             }
 
             AppFilter.ALL, AppFilter.HIDDEN -> alphabeticalGroups(visible)
         }
+    }
+
+    /**
+     * The "Son açılan" list, newest first.
+     *
+     * ORBIT records every launch it performs, but an app can also be opened from a notification,
+     * from inside another app or before ORBIT was installed. When Usage Access is granted the
+     * system's own last-foreground time is merged in, so the app opened a moment ago is the first
+     * row even if ORBIT was not the one that started it.
+     */
+    fun recentApps(
+        apps: List<AppEntry>,
+        prefs: OrbitPreferences,
+        usage: Map<String, UsageSignal> = emptyMap(),
+    ): List<AppEntry> {
+        if (apps.isEmpty()) return emptyList()
+        val byKey = apps.associateBy { it.key }
+        val stamps = LinkedHashMap<String, Long>()
+        prefs.recent.forEach { entry ->
+            stamps[entry.key] = maxOf(stamps[entry.key] ?: 0L, entry.launchedAt)
+        }
+        usage.forEach { (key, signal) ->
+            if (signal.lastLaunchAt > 0L) {
+                stamps[key] = maxOf(stamps[key] ?: 0L, signal.lastLaunchAt)
+            }
+        }
+        return stamps.entries
+            .filter { it.value > 0L }
+            .sortedByDescending { it.value }
+            .mapNotNull { byKey[it.key] }
+            .distinctBy { it.key }
+    }
+
+    /**
+     * The "Sık Kullanılan" list: most launched first, ties broken by the more recent launch and
+     * only apps with a real launch signal are included.
+     */
+    fun frequentApps(
+        apps: List<AppEntry>,
+        prefs: OrbitPreferences,
+        usage: Map<String, UsageSignal> = emptyMap(),
+        limit: Int = FREQUENT_LIMIT,
+    ): List<AppEntry> {
+        if (apps.isEmpty() || limit <= 0) return emptyList()
+        val byKey = apps.associateBy { it.key }
+        val signals = HashMap<String, UsageSignal>()
+        prefs.recent.forEach { entry ->
+            val current = signals[entry.key]
+            signals[entry.key] = UsageSignal(
+                key = entry.key,
+                launches = current?.launches ?: 0,
+                lastLaunchAt = maxOf(current?.lastLaunchAt ?: 0L, entry.launchedAt),
+            )
+        }
+        prefs.launchCounts.forEach { (key, count) ->
+            val current = signals[key]
+            signals[key] = UsageSignal(
+                key = key,
+                launches = maxOf(current?.launches ?: 0, count),
+                lastLaunchAt = current?.lastLaunchAt ?: 0L,
+            )
+        }
+        usage.forEach { (key, signal) ->
+            val current = signals[key]
+            signals[key] = UsageSignal(
+                key = key,
+                launches = maxOf(current?.launches ?: 0, signal.launches),
+                lastLaunchAt = maxOf(current?.lastLaunchAt ?: 0L, signal.lastLaunchAt),
+            )
+        }
+        return signals.values.asSequence()
+            .filter { it.launches > 0 || it.lastLaunchAt > 0L }
+            .sortedWith(
+                compareByDescending<UsageSignal> { it.launches }
+                    .thenByDescending { it.lastLaunchAt },
+            )
+            .mapNotNull { byKey[it.key] }
+            .distinctBy { it.key }
+            .take(limit)
+            .toList()
     }
 
     private fun alphabeticalGroups(apps: List<AppEntry>): List<AppGroup> {

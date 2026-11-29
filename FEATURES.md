@@ -46,10 +46,13 @@ listenin sonundadır.
 | Türkçe sıralama | ✅ | `tr-TR` `Collator`; I/İ ve ı/i doğru sıralanır (`TurkishText`) |
 | Türkçe arama | ✅ | Önce birebir Türkçe eşleşme; sonuç yoksa aksan/ı-i katlanmış ikinci geçiş ("sisli" → Şişli) |
 | Arama kapsamı | ✅ | Filtreden bağımsız, tüm uygulamalarda; gizli uygulamalar da aranabilir |
-| Filtreler | ✅ | `Tümü / Favoriler / Son / Gizli`; **Gizli** çipi yalnız gizli uygulama varken görünür |
-| Son kullanılanlar | ✅ | Launcher'ın kendi açtığı uygulamalar; isteğe bağlı `UsageStats` verisiyle birleşir |
-| A–Z indeksi | ✅ | Sağ kenarda dikey indeks; dokununca ilgili harfe atlar, sürükleyince gezinir |
-| Uzun basış eylemleri | ✅ | Aç · Favorilere ekle/çıkar · Yörüngede öne al · Dock'a ekle/çıkar · Uygulama bilgisi · Gizle/Gizliden çıkar |
+| Filtreler | ✅ | `Tümü / Favoriler / Sık Kullanılan / Son / Gizli`; **Gizli** çipi yalnız gizli uygulama varken görünür |
+| Son kullanılanlar | ✅ | Launcher'ın kendi açtığı uygulamalar; isteğe bağlı `UsageStats` verisiyle birleşir (ORBIT dışında açılan uygulama da ilk sıraya geçer) |
+| Sık Kullanılan filtresi | ✅ | Açılış sayısına göre sıralı liste; uzunluk Ayarlar'dan **6 / 12 / 18 / 24** (varsayılan 12) |
+| A–Z indeksi | ✅ | Sağ kenarda dikey indeks; dokununca ilgili harfe atlar, sürükleyince gezinir; **tüm harfler aynı renkte**, yalnız aktif bölüm vurgulu |
+| Sonuçsuz aramada indeks | ✅ | "Sonuç bulunamadı" ekranında A-Z şeridi kalır; harfe dokunmak aramayı temizler ve o bölüme atlar |
+| Uzun basış eylemleri | ✅ | Aç · Favorilere ekle/çıkar · Yörüngede öne al · Dock'a ekle/çıkar · Uygulama bilgisi · Gizle/Gizliden çıkar · **Uygulamayı sil** (kırmızı, en altta) |
+| Uygulama silme | ✅ | Uzun basış → “Uygulamayı sil” → **Android'in kendi onay diyaloğu**; ORBIT kendi başına hiçbir şey silmez. Silinen paketin dock/favori/gizli/son/sayaç kayıtları temizlenir. İş profili uygulamalarında bu satır gösterilmez |
 | Satır yoğunluğu | ✅ | Satır yüksekliği **56 dp**, ikon **40 dp** (M3 liste ölçüleri) |
 | Yer tutucu davranışı | ✅ | Altında harf yer tutucusu her zaman çizilir, ikon gelince 90 ms yumuşak geçiş; geometri kaymaz |
 | Boş / yükleniyor / hata durumları | ✅ | "Uygulama bulunamadı", "Aramanla eşleşen yok", izin hatası ve **Yeniden dene** |
@@ -60,9 +63,14 @@ listenin sonundadır.
 | Özellik | Durum | Not |
 |---|---|---|
 | Favori ekleme/çıkarma | ✅ | Panel uzun basışı (“Favorilere ekle/çıkar”); DataStore'da kalıcı |
-| Favorileri yörüngede sabitleme | ✅ | Sıra ok düğmeleriyle değiştirilebiliyor (Ayarlar › Uygulamalar › Yörünge yerleşimi); `lastArrangement` ile korunuyor |
+| Favorileri yörüngede sabitleme | ✅ | Sıra ok düğmeleriyle değiştirilebiliyor (Ayarlar › Uygulamalar › Yörünge yerleşimi); sıra favori listesinden gelir |
+| Yörünge kuralı (mod) | ✅ | Ayarlar'ın **ilk kartı**: “Ana ekranda ne gösterilsin” — **Hibrit** (favoriler sabit, kalanı kullanım), **Yalnızca favoriler**, **Sık kullanılan**, **Son açılan**. Ayarlar › Uygulamalar'da da aynı ayar var; altında canlı dağılım (kaç favori / sık / son / otomatik) |
+| Sabit yuva (sakin yörünge) | ✅ | Kural yalnızca **üyeliği** belirler: yörüngedeki uygulama yerinde kalır, sadece yörüngeden düşen uygulamanın yuvası yenilenir. Aynı uygulamayı tekrar açmak hiçbir ikonu oynatmaz |
+| Yeni açılan her zaman görünür | ✅ | Hibrit modda uzun vadeli puan tek açılışı geçemese bile **en son açılan uygulama bir yuvaya girer** (`anchorInHybrid`); favoriler asla yerinden edilmez |
+| Kural değişince yeniden sıralama | ✅ | Mod / favori listesi / yuva sayısı değişimi, **Yenile** ve **Otomatik yerleşime dön** yörüngeyi baştan sıralar |
 | Gizleme | ✅ | Yalnız panelden gizler; "Gizli" filtresinden geri alınır, hiçbir şey silinmez |
-| Son listesi | ✅ | En son açılanlar (launcher'ın kendi kaydı), panelde "Son" filtresi |
+| Son listesi | ✅ | En son açılanlar (launcher'ın kendi kaydı + izin varsa sistem verisi), panelde "Son" filtresi |
+| Sık Kullanılan listesi | ✅ | Açılış sayısına göre; uzunluk Ayarlar › Uygulamalar'dan 6/12/18/24 |
 
 ## 5. Dock
 
@@ -109,15 +117,20 @@ listenin sonundadır.
 | Kenar bandı | ✅ | 32–84 dp (varsayılan 46) |
 | Tutamaç | ✅ | Aç/kapa; açıkken hem düğme hem sürükleme kaynağı |
 | Panel fling eşiği | ✅ | %42 + hız yönü; dikey hareketler yok sayılır |
+| Ayarlar sayfa geçişi | ✅ | Fade-through (solma + %1,5 ölçek, ~190 ms × hız ayarı); boyut animasyonu yok, kaydırma konusu bozulmaz |
+| Basış geri bildirimi | ✅ | Ayarlar satırları ve pill düğmeler basınca hafifçe küçülür (0.985 / 0.97, 90 ms) |
+| Seçim geçişi | ✅ | Tema/mod çipleri seçim değişiminde dolgu, kenar ve yazı rengini ~180 ms'de geçirir (zıplama yok) |
+| Hareket azaltma (ayarlar) | ✅ | Sistem animasyonları kapalıysa (`areAnimatorsEnabled`) sayfa geçişi ve çip geçişi anında olur |
 
 ## 9. Ayarlar
 
 | Bölüm | İçerik |
 |---|---|
+| **Ana ekranda ne gösterilsin** | Ayarlar açılır açılmaz en üstte: **Hibrit / Favoriler / Sık kullanılan / Son açılan** + canlı dağılım. Aynı ayar Ayarlar › Uygulamalar'da da durur |
 | **Varsayılan Ana Ekran** | Güncel durum, açık olan launcher'ın adı, `RoleManager` isteği, Samsung One UI için kısa rehber |
 | **Görünüm** | Tema modu ızgarası, özel renk, efekt anahtarları |
-| **Yörünge** | Hazır boyutlar, çap/ikon/merkez/kalınlık/aralık kaydırıcıları, **canlı önizleme**, yerleşim modu, kullanım penceresi, elle yenileme |
-| **Uygulamalar** | Yerleşim modu (Hibrit / Favoriler / Sık / Son), kullanım penceresi (7–30 gün), kullanım verisi izni durumu, yörünge yerleşimi listesi (favori sırası oklarla değişir, kaldır), Dock'a ekle |
+| **Yörünge** | Hazır boyutlar, çap/ikon/merkez/kalınlık/aralık kaydırıcıları, **canlı önizleme** |
+| **Uygulamalar** | **Durum kartı** (kullanım izni rozeti, veri kaynağı, favori / sık kullanılan (dolu/limit) / son açılan / gizli / toplam sayıları), yerleşim modu + canlı dağılım, kullanım penceresi (7–30 gün), **Sık Kullanılan listesi uzunluğu (6/12/18/24)**, yörünge yerleşimi listesi (favori sırası oklarla değişir, kaldır), Dock'a ekle |
 | **Dock** | Yuva sayısı, uygulama seçimi, sıralama, ölçek, etiketler |
 | **Widget'lar** | Sağlayıcı listesi, ekleme, silme |
 | **Animasyonlar** | Hız, hareket tarzı, efektler |
@@ -143,7 +156,9 @@ Ayarlar panelin arkasında **canlı** çalışır: her değişiklik anında gör
 |---|---|---|
 | Anlamlı etiketler | ✅ | Tüm ikon/düğme/çip `contentDescription`; `check_a11y.py` **9/9** |
 | Odak sırası | ✅ | Satır ve çipler mantıklı sırada; `check_focus_order.py` **7/7** |
-| Dokunma hedefleri | ✅ | ≥ 48 dp |
+| Dokunma hedefleri | ✅ | ≥ 48 dp; ayarlardaki tüm pill düğmeler ve seçim çipleri **tam 48 dp** (cihazda ölçüldü) |
+| Düğme yazı hizası | ✅ | Pill düğmelerde etiket merkezi = düğme merkezi (**0 px** sapma, cihaz dökümünden ölçüldü) |
+| Satır hizası | ✅ | Ayarlar ana sayfasında nokta + başlık + ok aynı satırda; alt satırlar başlık hizasından girintili |
 | Panel açıkken ana ekran ağacı | ✅ | TalkBack'e kapalı (`clearAndSetSemantics`) — gömülü ikonlar okunmaz |
 | Yer tutucu harfleri | ✅ | Ekran okuyucudan gizli (gerçek ikon gelince tekrar duyurulmaz) |
 | Sabit piksel yok | ✅ | Tüm ölçüler dp/token; `BoxWithConstraints` ile duyarlı |
@@ -187,11 +202,12 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 
 | Konu | Durum |
 |---|---|
-| Kalıcılık | Tek DataStore dosyası (ayarlar, favoriler, gizli, son, dock, widget id'leri, onboarding) |
+| Kalıcılık | Tek DataStore dosyası (ayarlar, favoriler, gizli, son, açılış sayaçları, dock, widget id'leri, onboarding, yörünge kuralı, sık kullanılan listesi uzunluğu) |
 | Ağ erişimi | **Yok** — hiçbir izin, hiçbir istek, telemetri yok |
 | `QUERY_ALL_PACKAGES` | **Beyan edilmedi** (Play politikası); dar `<queries>` + `LauncherApps` kullanılır |
 | `SET_WALLPAPER` | Yalnız **debug** derlemesinde (test kancası); release APK'da yok |
 | `BIND_APPWIDGET` | İstenmez; HOME rolü yeter |
+| `REQUEST_DELETE_PACKAGES` | Yalnız uzun basış menüsündeki “Uygulamayı sil” için; normal izin, kurulumda verilir. Diyaloğu sistem gösterir, silmeyi kullanıcı onaylar (cihazda doğrulandı) |
 | Kullanım verisi | İsteğe bağlı `UsageStats` (kullanıcı izin verirse); verilmezse launcher kendi kayıtlarıyla çalışır |
 | Uygulama verisi silme | Yalnız kendi `cacheDir`'i; başka uygulamanın verisine dokunmaz |
 
@@ -208,6 +224,8 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 * **TalkBack seslendirmesi** dinlenmedi: semantik ağacı dökümde doğrulandı (etiket, rol, yinelenen düğümler kaldırıldı, 48 dp), odak sırası/telaffuz doğrulanmadı.
 * **Widget'lar**: bu cihazda yapılandırılmış widget yok; widget kartı kurulmadı/geri yüklenmedi (önceki sürümde gerçek reboot ile doğrulanmıştı).
 * TalkBack'in kendi çökmeleri (`Controller's expected state`) ORBIT'e ait değil.
+* **Yörünge sırası kullanıma göre kendiliğinden değişmez** (sabit yuva kuralı): sıra yalnız yörüngeye giren/çıkan uygulamada değişir. Sıralamayı veriden yeniden üretmek için Ayarlar › Uygulamalar › **Yenile** ya da **Otomatik yerleşime dön** kullanılır.
+* Yörüngeye **elle yuva sabitleme (pin)** henüz yok; sabitlik yalnız favoriler ve mevcut yuva sırası üzerinden sağlanır.
 
 ## 16. Belgeler
 
@@ -232,4 +250,5 @@ Panel ikonları, panel kapandıktan 10 s sonra hem store'dan hem LruCache'ten b�
 | **1.1** | Uyarlanabilir kadran + canlı önizleme, duvar kağıdı uyumlu 8 tema, dock (3–5), gerçek widget'lar, animasyon ayarları, 9 bölümlü ayarlar, akıllı yerleşim (`HYBRID` varsayılan), HOME rolü akışı, gerçek duvar kağıdı |
 | **1.1 + geçişler** | Performans (açılış 285 ms, panel 112–118 fps, boşta 12 fps), duvar kağıdı/varsayılan ana ekran, panel akıcılığı (ikon hattı), ikon bellek + fling tahmini (boşta 127 MB, yer tutucu 0) |
 | **1.2.1 (denetim)** | V1.2'nin bağımsız doğrulaması + 3 gerçek hata onarımı: boşta pil (%14 → %6 CPU, 8 fps), ikon çözücü yayını (t=2 s'de 91 → 185 ısınmış ikon), dock/ayar erişilebilirlik düğümleri (4 → 2). Doküman yanlışlıkları giderildi (8 ms döngü → olay güdümlü, 80/80 → 106/106). Test: 106/106 birim, lint 0 hata, gerçek reboot sonrası veri korunuyor |
+| **Sonraki sürüm (hazırlanıyor)** | Panelde **Sık Kullanılan** sekmesi + uzunluk ayarı (6/12/18/24), "Son" listesinin son açılanı anında göstermesi (sistem verisi birleşimi), sonuçsuz aramada A-Z şeridi + harfe dokununca aramayı temizleyip atlama, A-Z harf renklerinin eşitlenmesi, **sabit yuva (sakin yörünge)** + Hibrit'te yeni açılan uygulama garantisi, "Ana ekranda ne gösterilsin" kartı (ayarların ilk kartı) + Uygulamalar'da **Durum** kartı, ayarlar UI düzeltmeleri (48 dp pill/çip, ortalanmış etiketler, hizalı hub satırları) ve sayfa geçiş animasyonları |
 | **1.2 (onarım)** | Güvenlik sertleştirmesi (debug problar release’ten yok), favori veri kaybı giderildi (12+ favori), yuva sayısı 5–10 anında/kalıcı, gerçek açılış sayacı + Usage Access düzeltmesi, dock yarışı/sürükleme/a11y, tam aranabilir seçiciler (limit yok), API 26 koruması, canlı duvar kağıdı algısı, IconLoader boş döngüsü kaldırıldı (olay güdümlü), saat dakika bazlı, IconRepository eşzamanlılık + geçersiz kılma, atomik disk önbelleği, widget genişliği/anahtarları, 48 dp dokunma hedefleri. Test: 106/106 birim, cihazda uçtan uca doğrulandı |

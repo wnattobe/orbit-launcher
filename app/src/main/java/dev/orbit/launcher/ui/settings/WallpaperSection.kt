@@ -175,30 +175,11 @@ private fun percent(value: Float): Int = (value * 100f).roundToInt().coerceIn(0,
 
 @Composable
 private fun QuickChip(label: String, filled: Boolean, onClick: () -> Unit) {
-    val palette = OrbitThemeTokens.palette
-    val shape = RoundedCornerShape(percent = 50)
-    Box(
-        modifier = Modifier
-            .background(
-                brush = if (filled) palette.selectedChip else palette.glass,
-                shape = shape,
-            )
-            .border(1.dp, if (filled) palette.highlight.copy(alpha = 0.4f) else palette.primary.copy(alpha = 0.2f), shape)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
-            .heightIn(min = 48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-            color = if (filled) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
-        )
-    }
+    PillButton(
+        label = label,
+        style = if (filled) PillStyle.Filled else PillStyle.Outlined,
+        onClick = onClick,
+    )
 }
 
 /** Small left-aligned dot used by the wallpaper summary rows. */

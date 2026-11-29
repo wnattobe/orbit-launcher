@@ -134,6 +134,86 @@ class AppListOrganizerTest {
     }
 
     @Test
+    fun `recent merges the newest system launch so an app opened elsewhere still leads`() {
+        val prefs = OrbitPreferences(
+            recent = listOf(RecentEntry(app("Saat").key, 100)),
+        )
+        // "Çay" was opened from a notification: only the system knows about it.
+        val usage = mapOf(
+            app("Çay").key to UsageSignal(app("Çay").key, launches = 1, lastLaunchAt = 500),
+        )
+        val groups = AppListOrganizer.buildGroups(sample, prefs, "", AppFilter.RECENT, usage)
+        assertEquals(listOf("Çay", "Saat"), groups.single().apps.map { it.label })
+    }
+
+    @Test
+    fun `frequent ranks by launch count then recency and drops unused apps`() {
+        val prefs = OrbitPreferences(
+            recent = listOf(RecentEntry(app("Saat").key, 900)),
+            launchCounts = mapOf(
+                app("Oyun").key to 7,
+                app("Çay").key to 2,
+            ),
+        )
+        val groups = AppListOrganizer.buildGroups(sample, prefs, "", AppFilter.FREQUENT)
+        assertEquals(listOf("Oyun", "Çay", "Saat"), groups.single().apps.map { it.label })
+    }
+
+    @Test
+    fun `frequent uses system usage when orbit has no history and respects the limit`() {
+        val usage = mapOf(
+            app("Saat").key to UsageSignal(app("Saat").key, 3, 10),
+            app("Çay").key to UsageSignal(app("Çay").key, 9, 20),
+            app("Oyun").key to UsageSignal(app("Oyun").key, 1, 30),
+        )
+        val groups = AppListOrganizer.buildGroups(
+            sample,
+            OrbitPreferences(),
+            "",
+            AppFilter.FREQUENT,
+            usage,
+        )
+        assertEquals(listOf("Çay", "Saat", "Oyun"), groups.single().apps.map { it.label })
+        assertEquals(
+            listOf("Çay"),
+            AppListOrganizer.frequentApps(sample, OrbitPreferences(), usage, limit = 1).map { it.label },
+        )
+    }
+
+    @Test
+    fun `frequent list is empty without any launch signal`() {
+        val groups = AppListOrganizer.buildGroups(sample, OrbitPreferences(), "", AppFilter.FREQUENT)
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `frequent list honours the configured length`() {
+        val usage = sample.mapIndexed { index, app ->
+            app.key to UsageSignal(app.key, launches = 100 - index, lastLaunchAt = 1_000L - index)
+        }.toMap()
+        val groups = AppListOrganizer.buildGroups(
+            sample,
+            OrbitPreferences(),
+            "",
+            AppFilter.FREQUENT,
+            usage,
+            frequentLimit = 3,
+        )
+        assertEquals(
+            sample.take(3).map { it.label },
+            groups.single().apps.map { it.label },
+        )
+    }
+
+    @Test
+    fun `frequent length setting stays inside its supported range`() {
+        assertEquals(6, dev.orbit.launcher.data.OrbitSettings.sanitizeFrequentLimit(1))
+        assertEquals(24, dev.orbit.launcher.data.OrbitSettings.sanitizeFrequentLimit(99))
+        assertEquals(18, dev.orbit.launcher.data.OrbitSettings.sanitizeFrequentLimit(18))
+        assertTrue(12 in dev.orbit.launcher.data.OrbitSettings.FREQUENT_LIMIT_OPTIONS)
+    }
+
+    @Test
     fun `orbit prefers favorites in order and fills up to eight slots`() {
         val favorites = listOf(app("Üzüm").key, app("Oyun").key)
         val prefs = OrbitPreferences(favorites = favorites)

@@ -46,12 +46,13 @@ import androidx.compose.ui.unit.sp
 import dev.orbit.launcher.data.AppEntry
 import dev.orbit.launcher.ui.theme.OrbitColors
 
-private enum class SheetActionKind { OPEN, FAVORITE, FRONT, DOCK, INFO, HIDE }
+private enum class SheetActionKind { OPEN, FAVORITE, FRONT, DOCK, INFO, HIDE, UNINSTALL }
 
 private data class SheetAction(
     val kind: SheetActionKind,
     val label: String,
     val onClick: () -> Unit,
+    val destructive: Boolean = false,
 )
 
 /** Long-press actions for an app, available from both the orbit and the app panel. */
@@ -70,6 +71,8 @@ fun AppActionSheet(
     onAppInfo: () -> Unit,
     isInDock: Boolean = false,
     onToggleDock: (() -> Unit)? = null,
+    /** Null for apps the launcher may not ask the platform to uninstall (e.g. work profile). */
+    onUninstall: (() -> Unit)? = null,
 ) {
     val actions = buildList {
         add(SheetAction(SheetActionKind.OPEN, "Aç", onLaunch))
@@ -100,6 +103,16 @@ fun AppActionSheet(
                 onToggleHidden,
             ),
         )
+        if (onUninstall != null) {
+            add(
+                SheetAction(
+                    SheetActionKind.UNINSTALL,
+                    "Uygulamayı sil",
+                    onUninstall,
+                    destructive = true,
+                ),
+            )
+        }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -187,7 +200,7 @@ private fun ActionRow(action: SheetAction) {
         }
         Text(
             text = action.label,
-            color = OrbitColors.TextPrimary,
+            color = if (action.destructive) OrbitColors.Danger else OrbitColors.TextPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -295,6 +308,52 @@ private fun ActionGlyph(kind: SheetActionKind) {
                     color = OrbitColors.TextSecondary,
                     start = Offset(w * 0.15f, h * 0.85f),
                     end = Offset(w * 0.85f, h * 0.15f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            SheetActionKind.UNINSTALL -> {
+                // Trash can: lid, body, two ribs. Drawn in one stroke weight like every other glyph.
+                drawLine(
+                    color = OrbitColors.Danger,
+                    start = Offset(w * 0.12f, h * 0.26f),
+                    end = Offset(w * 0.88f, h * 0.26f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = OrbitColors.Danger,
+                    start = Offset(w * 0.38f, h * 0.26f),
+                    end = Offset(w * 0.42f, h * 0.1f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = OrbitColors.Danger,
+                    start = Offset(w * 0.62f, h * 0.26f),
+                    end = Offset(w * 0.58f, h * 0.1f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                val body = Path().apply {
+                    moveTo(w * 0.22f, h * 0.32f)
+                    lineTo(w * 0.28f, h * 0.9f)
+                    lineTo(w * 0.72f, h * 0.9f)
+                    lineTo(w * 0.78f, h * 0.32f)
+                }
+                drawPath(body, color = OrbitColors.Danger, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawLine(
+                    color = OrbitColors.Danger,
+                    start = Offset(w * 0.42f, h * 0.46f),
+                    end = Offset(w * 0.42f, h * 0.76f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = OrbitColors.Danger,
+                    start = Offset(w * 0.58f, h * 0.46f),
+                    end = Offset(w * 0.58f, h * 0.76f),
                     strokeWidth = stroke,
                     cap = StrokeCap.Round,
                 )

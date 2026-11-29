@@ -226,21 +226,27 @@ class OrbitRankerTest {
     }
 
     @Test
-    fun `previous arrangement is honoured for apps that still exist`() {
-        val ranked = OrbitRanker.rank(
-            apps = apps,
-            prefs = OrbitPreferences(favorites = listOf("Kamera/key")),
-            mode = PlacementMode.HYBRID,
-            usage = usage("Chrome/key" to (20 to now)),
-            now = now,
-            limit = 4,
+    fun `the same inputs produce a different dial per placement mode`() {
+        // Mode switches must be visible: RECENT follows the newest launch, FREQUENT the counts,
+        // HYBRID keeps the favourite pinned. (The dial used to be frozen by the last saved order.)
+        val prefs = OrbitPreferences(favorites = listOf("Telefon/key"))
+        val usage = usage(
+            "Telefon/key" to (1 to now - 3 * day),
+            "YouTube/key" to (25 to now - day),
+            "Notlar/key" to (2 to now),
         )
-        val previous = listOf("Chrome/key", "Kamera/key", "Galeri/key")
-        val restored = OrbitRanker.applyPreviousArrangement(ranked, previous, limit = 4)
-        assertEquals(4, restored.size)
-        // Favourite stays pinned at the front, the remembered apps keep their saved relative order.
-        assertEquals("Kamera/key", restored.first().key)
-        assertEquals(listOf("Chrome/key", "Galeri/key"), restored.drop(1).map { it.key }.filter { it in previous })
+        fun dial(mode: PlacementMode) = OrbitRanker.rank(
+            apps = apps,
+            prefs = prefs,
+            mode = mode,
+            usage = usage,
+            now = now,
+            limit = 3,
+        ).map { it.key }
+
+        assertEquals(listOf("Telefon/key", "YouTube/key", "Notlar/key"), dial(PlacementMode.HYBRID))
+        assertEquals(listOf("YouTube/key", "Notlar/key", "Telefon/key"), dial(PlacementMode.FREQUENT))
+        assertEquals(listOf("Notlar/key", "YouTube/key", "Telefon/key"), dial(PlacementMode.RECENT))
     }
 
     @Test
@@ -268,5 +274,113 @@ class OrbitRankerTest {
         )
         assertEquals(3, result.size)
         if (result.size > 3) fail("limit exceeded")
+    }
+
+    @Test
+    fun `hybrid always makes room for the app opened a moment ago`() {
+        // Two heavy apps with old launches would normally beat a single fresh launch on score alone.
+        val prefs = OrbitPreferences(favorites = listOf("Kamera/key"))
+        val result = OrbitRanker.rank(
+            apps = apps,
+            prefs = prefs,
+            mode = PlacementMode.HYBRID,
+            usage = usage(
+                "YouTube/key" to (25 to now - 20 * day),
+                "Haritalar/key" to (22 to now - 25 * day),
+                "Notlar/key" to (1 to now),
+            ),
+            now = now,
+            limit = 3,
+        )
+        assertEquals("Kamera/key", result.first().key)
+        assertTrue(
+            "fresh app missing: ${result.map { it.key }}",
+            result.any { it.key == "Notlar/key" },
+        )
+        // The favourite is never displaced.
+        assertEquals(SlotSource.FAVORITE, result.first().source)
+    }
+
+    @Test
+    fun `hybrid does not touch a dial that has a free slot`() {
+        val prefs = OrbitPreferences(favorites = listOf("Kamera/key"))
+        val result = OrbitRanker.rank(
+            apps = apps.take(2),
+            prefs = prefs,
+            mode = PlacementMode.HYBRID,
+            usage = usage("Kamera/key" to (2 to now - day)),
+            now = now,
+            limit = 6,
+        )
+        assertEquals(2, result.size)
+        assertEquals(setOf("Kamera/key", "Ayarlar/key"), result.map { it.key }.toSet())
+    }
+
+    // ------------------------------------------------------------------ calm dial (preserveSlots)
+
+    private fun slots(vararg keys: String, source: SlotSource = SlotSource.RECENT) =
+        keys.map { OrbitSlot(it, source) }
+
+    @Test
+    fun `an unchanged set keeps the ring exactly as it is`() {
+        val current = slots("A", "B", "C", "D")
+        // Usage moved B to the front, but every app is still on the ring: nothing may move.
+        val ranked = slots("B", "C", "D", "A")
+        assertEquals(
+            current.map { it.key },
+            OrbitRanker.preserveSlots(ranked, current, limit = 4).map { it.key },
+        )
+    }
+
+    @Test
+    fun `a newcomer takes the slot of the app that dropped out`() {
+        val current = slots("A", "B", "C", "D")
+        // D fell out of the top four, E took its place in the ranking.
+        val ranked = slots("E", "A", "B", "C")
+        assertEquals(
+            listOf("A", "B", "C", "E"),
+            OrbitRanker.preserveSlots(ranked, current, limit = 4).map { it.key },
+        )
+    }
+
+    @Test
+    fun `two replacements fill the two freed slots in ranking order`() {
+        val current = slots("A", "B", "C", "D")
+        val ranked = slots("E", "F", "A", "B")
+        assertEquals(
+            listOf("A", "B", "E", "F"),
+            OrbitRanker.preserveSlots(ranked, current, limit = 4).map { it.key },
+        )
+    }
+
+    @Test
+    fun `a favourite that is missing from the dial still gets a slot`() {
+        val current = slots("A", "B", source = SlotSource.FREQUENT)
+        val ranked = listOf(
+            OrbitSlot("Fav", SlotSource.FAVORITE),
+            OrbitSlot("A", SlotSource.FREQUENT),
+            OrbitSlot("B", SlotSource.FREQUENT),
+        )
+        val result = OrbitRanker.preserveSlots(ranked, current, limit = 3)
+        assertEquals(setOf("A", "B", "Fav"), result.map { it.key }.toSet())
+        assertTrue(result.any { it.key == "Fav" && it.source == SlotSource.FAVORITE })
+    }
+
+    @Test
+    fun `an empty dial takes the ranking as-is`() {
+        val ranked = slots("A", "B", "C")
+        assertEquals(
+            ranked.map { it.key },
+            OrbitRanker.preserveSlots(ranked, emptyList(), limit = 3).map { it.key },
+        )
+    }
+
+    @Test
+    fun `preserveSlots never exceeds the limit and never duplicates`() {
+        val current = slots("A", "B", "C", "D", "E")
+        val ranked = slots("C", "A", "D", "B", "E")
+        val result = OrbitRanker.preserveSlots(ranked, current, limit = 3)
+        assertEquals(3, result.size)
+        assertEquals(result.map { it.key }.distinct().size, result.size)
     }
 }

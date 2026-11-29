@@ -10,9 +10,17 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <application>
+        <!--
+            The probe receiver stays exported so the ADB shell can drive the benchmark hooks, but
+            the platform now enforces who may talk to it: android.permission.DUMP is held by the
+            shell, root and system, and by no ordinary third-party app. Without this gate the
+            in-receiver uid check was worthless (see ProbeReceiver), so any installed app could
+            rewrite ORBIT's appearance or wallpaper in a debug build.
+        -->
         <receiver
             android:name=".debug.ProbeReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="dev.orbit.PROBE" />
             </intent-filter>

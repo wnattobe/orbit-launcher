@@ -40,7 +40,12 @@ class IconDiskCache(context: Context, private val limitBytes: Long = 8L * 1024 *
      */
     fun write(key: String, sizePx: Int, stamp: Long, bitmap: Bitmap) {
         val file = fileFor(key, sizePx, stamp)
-        val tmp = File(dir, file.name + TMP_SUFFIX)
+        // A unique temporary name per write: a fixed "<name>.tmp" let two concurrent writers of
+        // the same icon truncate each other's stream, and `prune` could not tell an in-flight
+        // write from a leftover.
+        val tmp = runCatching { File.createTempFile("${file.name}.", TMP_SUFFIX, dir) }
+            .onFailure { Log.w(TAG, "icon temp file failed for $key", it) }
+            .getOrNull() ?: return
         // WEBP_LOSSLESS needs API 30; below that a quality-100 WEBP is visually identical at this
         // size, so the cache stays usable on the 26-29 devices the launcher still supports.
         val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -72,11 +77,14 @@ class IconDiskCache(context: Context, private val limitBytes: Long = 8L * 1024 *
         }
     }
 
-    /** Old cache entries are pruned by age; leftover `*.tmp` files from failed writes go first. */
+    /** Old cache entries are pruned by age; stale `*.tmp` files from failed writes go first. */
     fun prune(maxFiles: Int = 400) {
         val files = dir.listFiles()?.filter { it.isFile } ?: return
-        // Incomplete writes are never valid cache entries.
-        files.filter { it.name.endsWith(TMP_SUFFIX) }.forEach { it.delete() }
+        // Do not delete a temporary file that another decode worker is still writing; only
+        // leftovers from a crash or a killed process are old enough to be certainly dead.
+        val now = System.currentTimeMillis()
+        files.filter { it.name.endsWith(TMP_SUFFIX) && now - it.lastModified() > STALE_TMP_MILLIS }
+            .forEach { it.delete() }
         val keep = files.filterNot { it.name.endsWith(TMP_SUFFIX) }.sortedByDescending { it.lastModified() }
         var bytes = 0L
         keep.forEachIndexed { index, file ->
@@ -102,5 +110,6 @@ class IconDiskCache(context: Context, private val limitBytes: Long = 8L * 1024 *
     private companion object {
         const val TAG = "OrbitLauncher"
         const val TMP_SUFFIX = ".tmp"
+        const val STALE_TMP_MILLIS = 60L * 60 * 1000
     }
 }

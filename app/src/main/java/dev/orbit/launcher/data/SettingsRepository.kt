@@ -140,6 +140,11 @@ class SettingsRepository(context: Context) {
         prefs[Keys.PERIOD] = if (days <= 7) 7 else 30
     }
 
+    /** Length of the panel's "Sık Kullanılan" list; clamped to the supported range. */
+    suspend fun setFrequentLimit(count: Int) = dataStore.edit { prefs ->
+        prefs[Keys.FREQUENT_LIMIT] = OrbitSettings.sanitizeFrequentLimit(count)
+    }
+
     suspend fun setDockEnabled(enabled: Boolean) = dataStore.edit { prefs ->
         prefs[Keys.DOCK_ENABLED] = enabled
     }
@@ -158,6 +163,59 @@ class SettingsRepository(context: Context) {
         if (current.size >= OrbitSettings.DOCK_MAX_SLOTS) return@edit
         current.add(key)
         prefs[Keys.DOCK_APPS] = current.joinToString(SEPARATOR)
+    }
+
+    /**
+     * Drops every dock entry that belongs to [packageName] for the user with [serial]. Called when
+     * the platform reports an uninstall: the key would otherwise stay in DataStore forever,
+     * occupying a dock slot and blocking a new app even though nothing can resolve it.
+     */
+    suspend fun removeDockPackage(packageName: String, serial: Long) = dataStore.edit { prefs ->
+        val current = parseList(prefs[Keys.DOCK_APPS])
+        val remaining = PrefsCodec.removePackageEntries(current, packageName, serial)
+        if (remaining.size != current.size) {
+            prefs[Keys.DOCK_APPS] = remaining.joinToString(SEPARATOR)
+        }
+    }
+
+    /**
+     * Forgets everything [packageName] left behind for the user with [serial]: dock slots, favourites,
+     * the hidden list, the recent list and its launch counter. Called on a real uninstall so a
+     * reinstall starts clean instead of inheriting a stale favourite/hidden entry.
+     */
+    suspend fun removePackageData(packageName: String, serial: Long) = dataStore.edit { prefs ->
+        fun pruneList(key: androidx.datastore.preferences.core.Preferences.Key<String>) {
+            val current = parseList(prefs[key])
+            val remaining = PrefsCodec.removePackageEntries(current, packageName, serial)
+            if (remaining.size != current.size) prefs[key] = remaining.joinToString(SEPARATOR)
+        }
+        pruneList(Keys.DOCK_APPS)
+        pruneList(Keys.FAVORITES)
+
+        val hidden = prefs[Keys.HIDDEN].orEmpty()
+        val hiddenLeft = PrefsCodec.removePackageEntries(hidden.toList(), packageName, serial).toSet()
+        if (hiddenLeft.size != hidden.size) prefs[Keys.HIDDEN] = hiddenLeft
+
+        val recent = PrefsCodec.parseRecent(prefs[Keys.RECENT])
+        val recentLeft = recent.filterNot { entry ->
+            entry.key.startsWith("$packageName/") && entry.key.endsWith("#$serial")
+        }
+        if (recentLeft.size != recent.size) prefs[Keys.RECENT] = PrefsCodec.encodeRecent(recentLeft)
+
+        val counts = PrefsCodec.parseLaunchCounts(prefs[Keys.LAUNCH_COUNTS])
+        val countsLeft = counts.filterKeys { key ->
+            !(key.startsWith("$packageName/") && key.endsWith("#$serial"))
+        }
+        if (countsLeft.size != counts.size) prefs[Keys.LAUNCH_COUNTS] = PrefsCodec.encodeLaunchCounts(countsLeft)
+    }
+
+    /** Removes exactly [keys] from the dock, leaving any concurrent additions/removals alone. */
+    suspend fun removeDockApps(keys: Collection<String>) = dataStore.edit { prefs ->
+        val current = parseList(prefs[Keys.DOCK_APPS])
+        val remaining = current.filterNot { it in keys }
+        if (remaining.size != current.size) {
+            prefs[Keys.DOCK_APPS] = remaining.joinToString(SEPARATOR)
+        }
     }
 
     /** Removes [key] from the dock inside the same transaction that reads the current list. */
@@ -302,6 +360,9 @@ class SettingsRepository(context: Context) {
             showRing = this[Keys.SHOW_RING] ?: true,
             placementMode = PlacementMode.fromId(this[Keys.PLACEMENT]),
             usagePeriodDays = this[Keys.PERIOD] ?: 30,
+            frequentLimit = OrbitSettings.sanitizeFrequentLimit(
+                this[Keys.FREQUENT_LIMIT] ?: OrbitSettings.DEFAULT_FREQUENT_LIMIT,
+            ),
             dockEnabled = this[Keys.DOCK_ENABLED] ?: false,
             dockApps = parseList(this[Keys.DOCK_APPS]),
             dockIconScale = this[Keys.DOCK_ICON] ?: 1f,
@@ -379,6 +440,7 @@ class SettingsRepository(context: Context) {
         val SHOW_RING = booleanPreferencesKey("show_ring_v1")
         val PLACEMENT = stringPreferencesKey("placement_v1")
         val PERIOD = intPreferencesKey("period_v1")
+        val FREQUENT_LIMIT = intPreferencesKey("frequent_limit_v1")
         val DOCK_ENABLED = booleanPreferencesKey("dock_enabled_v1")
         val DOCK_APPS = stringPreferencesKey("dock_apps_v1")
         val DOCK_ICON = floatPreferencesKey("dock_icon_v1")

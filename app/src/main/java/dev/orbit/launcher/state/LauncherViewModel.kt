@@ -12,6 +12,8 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Build
+import android.os.UserHandle
+import android.os.UserManager
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -64,6 +66,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Library counters shown in Settings > Uygulamalar (all computed from the live lists). */
+data class AppLibraryStats(
+    val totalApps: Int = 0,
+    /** Favourites that still exist on the device. */
+    val favorites: Int = 0,
+    val hidden: Int = 0,
+    /** Rows the "Son" list would show right now. */
+    val recent: Int = 0,
+    /** Rows the "Sık Kullanılan" list would show right now (capped by the setting). */
+    val frequent: Int = 0,
+)
+
 data class LauncherUiState(
     val apps: List<AppEntry> = emptyList(),
     val appsByKey: Map<String, AppEntry> = emptyMap(),
@@ -84,6 +98,8 @@ data class LauncherUiState(
     val palette: PaletteSpec = OrbitPalettes.Purple,
     val dockApps: List<AppEntry> = emptyList(),
     val usageAccessGranted: Boolean = false,
+    /** Counters for the Settings > Uygulamalar status card. */
+    val stats: AppLibraryStats = AppLibraryStats(),
     val widgetsAvailable: Boolean = true,
     val query: String = "",
     val filter: AppFilter = AppFilter.ALL,
@@ -154,11 +170,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var iconLoading = true
     private var wallpaperHandle: AutoCloseable? = null
     private var usageCache: Map<String, UsageSignal> = emptyMap()
+    /** System usage statistics keyed by package name; refreshed at most every [USAGE_CACHE_MILLIS]. */
+    private var systemUsageCache: Map<String, UsageSignal> = emptyMap()
     private var usageCacheAt: Long = 0L
-    private var lastArrangementWritten: List<String> = emptyList()
+
+    // What the dial was last arranged for. Used to decide whether the current slots may be kept
+    // (only the membership changes) or the ranking has to be applied from scratch (rule changed).
+    private var arrangedMode: PlacementMode? = null
+    private var arrangedFavorites: List<String> = emptyList()
+    private var arrangedLimit: Int = 0
 
     init {
-        widgetHost.startListening()
+        // Widget listening belongs to the activity lifecycle (onStart/onStop): starting it here
+        // would leave a host listener registered for the whole process even while the launcher
+        // is not visible, and duplicated the call in MainActivity.
         viewModelScope.launch {
             settingsRepository.preferences.collect { prefs ->
                 _state.update {
@@ -189,6 +214,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ) {
                     recomputeOrbit(forceUsageRefresh = previous.usagePeriodDays != settings.usagePeriodDays)
                 }
+                if (previous.frequentLimit != settings.frequentLimit) recomputeLists()
                 // The dock has exactly one source of truth (this settings flow); every change
                 // to it — add, remove, reorder, visibility — resolves the dock immediately.
                 if (previous.dockApps != settings.dockApps ||
@@ -197,6 +223,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     previous.dockLabels != settings.dockLabels
                 ) {
                     refreshDock()
+                    // Also sweeps here: the first app load may finish before DataStore has
+                    // delivered the persisted dock, and this is the next chance to see it.
+                    if (previous.dockApps != settings.dockApps) {
+                        pruneStaleDockKeys(_state.value.apps)
+                    }
                 }
                 if (previous.widgetIds != settings.widgetIds) {
                     restoreWidgets(settings.widgetIds)
@@ -236,6 +267,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             // Drop icons of apps that are gone, so the store cannot grow forever.
             iconStore.retainOnly(apps.mapTo(HashSet()) { app -> app.key })
+            if (apps.isNotEmpty()) pruneStaleDockKeys(apps)
             if (apps.isEmpty()) {
                 _state.update {
                     it.copy(message = "Yüklü uygulamalar okunamadı. Launcher izinlerini kontrol edin.")
@@ -245,6 +277,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             recomputeOrbit(forceUsageRefresh = true)
             refreshDock()
             loadIcons(apps)
+        }
+    }
+
+    /**
+     * Removes dock keys whose package is genuinely uninstalled. An uninstall that happened while
+     * ORBIT was not running never reached `onPackageRemoved`, so without this sweep the dead key
+     * occupies one of the five dock slots forever and blocks adding a new app.
+     */
+    private suspend fun pruneStaleDockKeys(apps: List<AppEntry>) {
+        if (apps.isEmpty()) return
+        val known = apps.mapTo(HashSet()) { app -> app.key }
+        val candidates = _state.value.settings.dockApps.filter { it !in known }
+        if (candidates.isEmpty()) return
+        val dead = withContext(Dispatchers.IO) { repository.uninstalledKeys(candidates) }
+        if (dead.isNotEmpty()) {
+            Log.i(TAG, "dropping ${dead.size} stale dock key(s) for uninstalled apps")
+            settingsRepository.removeDockApps(dead)
         }
     }
 
@@ -353,15 +402,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun observePackageChanges() {
-        packageCallback = repository.registerPackageChanges { changedPackage ->
-            // A changed or removed package must not keep serving a stale icon from the cache.
-            changedPackage?.let {
-                iconRepository.invalidate(it)
-                iconStore.removePackage(it)
-            }
-            runCatching { refreshApps() }
-        }
+        packageCallback = repository.registerPackageChanges(
+            onChanged = { changedPackage ->
+                // A changed or removed package must not keep serving a stale icon from the cache.
+                changedPackage?.let {
+                    iconRepository.invalidate(it)
+                    iconStore.removePackage(it)
+                }
+                runCatching { refreshApps() }
+            },
+            onRemoved = { packageName, user ->
+                // Uninstall is the one case where persisted keys are definitely dead; disabled or
+                // temporarily unavailable apps keep their slot. Dock entries, favourites, the hidden
+                // list and the launch history of that package are dropped immediately.
+                viewModelScope.launch {
+                    // Cross-profile serial lookup can be refused; a failure must not crash the
+                    // launcher, it only means the stale keys wait for a later refresh.
+                    val serial = runCatching { userManager()?.getSerialNumberForUser(user) }
+                        .getOrNull() ?: return@launch
+                    settingsRepository.removePackageData(packageName, serial)
+                }
+            },
+        )
     }
+
+    private fun userManager(): UserManager? =
+        getApplication<Application>().getSystemService(Context.USER_SERVICE) as? UserManager
 
     override fun onCleared() {
         if (BuildConfig.DEBUG) AppearanceProbe.apply = null
@@ -411,14 +477,63 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun recomputeLists() {
+        val usage = usageCache
         _state.update { state ->
             val prefs = OrbitPreferences(state.favorites, state.hidden, state.recent, state.launchCounts)
-            val groups = AppListOrganizer.buildGroups(state.apps, prefs, state.query, state.filter)
+            val groups = AppListOrganizer.buildGroups(
+                apps = state.apps,
+                prefs = prefs,
+                query = state.query,
+                filter = state.filter,
+                usage = usage,
+                frequentLimit = state.settings.frequentLimit,
+            )
+            // A search with no hits still shows the A-Z strip: the user can then scroll/jump to
+            // a letter to browse instead of reopening the panel. The strip is built from the
+            // complete (unfiltered) list so every existing letter stays reachable.
+            val indexSource = if (groups.isEmpty() && state.query.isNotBlank() && state.apps.isNotEmpty()) {
+                AppListOrganizer.buildGroups(
+                    apps = state.apps,
+                    prefs = prefs,
+                    query = "",
+                    filter = AppFilter.ALL,
+                    usage = usage,
+                    frequentLimit = state.settings.frequentLimit,
+                )
+            } else {
+                groups
+            }
             state.copy(
                 groups = groups,
-                indexLetters = AppListOrganizer.buildIndex(groups),
+                indexLetters = AppListOrganizer.buildIndex(indexSource),
+                stats = libraryStats(state, prefs, usage),
             )
         }
+    }
+
+    /**
+     * Live counters for the Settings > Uygulamalar status card. They are derived from exactly the
+     * same inputs as the panel lists, so the numbers cannot disagree with what the chips show.
+     */
+    private fun libraryStats(
+        state: LauncherUiState,
+        prefs: OrbitPreferences,
+        usage: Map<String, UsageSignal>,
+    ): AppLibraryStats {
+        val appKeys = state.apps.mapTo(HashSet()) { it.key }
+        val visible = state.apps.filterNot { it.key in prefs.hidden }
+        return AppLibraryStats(
+            totalApps = state.apps.size,
+            favorites = prefs.favorites.count { it in appKeys },
+            hidden = prefs.hidden.count { it in appKeys },
+            recent = AppListOrganizer.recentApps(visible, prefs, usage).size,
+            frequent = AppListOrganizer.frequentApps(
+                visible,
+                prefs,
+                usage,
+                state.settings.frequentLimit,
+            ).size,
+        )
     }
 
     // ---------------------------------------------------------------- orbit ranking
@@ -432,16 +547,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val state = _state.value
         if (state.apps.isEmpty()) return
         viewModelScope.launch {
-            val cacheFresh = !forceUsageRefresh &&
-                System.currentTimeMillis() - usageCacheAt < USAGE_CACHE_MILLIS
+            val now = System.currentTimeMillis()
+            val cacheFresh = !forceUsageRefresh && now - usageCacheAt < USAGE_CACHE_MILLIS
             if (!cacheFresh) {
-                usageCache = withContext(Dispatchers.IO) {
-                    val system = usageRepository.signalsByPackage(state.settings.usagePeriodDays)
-                        .orEmpty()
-                    mergeUsage(system, state.apps, state.recent, state.launchCounts)
+                // Only the system statistics are cached; ORBIT's own history is merged below on
+                // every pass, so a launch made a moment ago shows up in "Son" / "Sık Kullanılan"
+                // immediately instead of waiting for the cache to expire.
+                systemUsageCache = withContext(Dispatchers.IO) {
+                    usageRepository.signalsByPackage(state.settings.usagePeriodDays).orEmpty()
                 }
                 usageCacheAt = System.currentTimeMillis()
             }
+            usageCache = mergeUsage(
+                system = systemUsageCache,
+                apps = state.apps,
+                recent = state.recent,
+                launchCounts = state.launchCounts,
+            )
+            // The panel lists rank from the same merged signals as the dial.
+            recomputeLists()
             val settings = _state.value.settings
             val prefs = OrbitPreferences(state.favorites, state.hidden, state.recent, state.launchCounts)
             val base = OrbitRanker.rank(
@@ -453,11 +577,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 periodDays = settings.usagePeriodDays,
                 limit = settings.geometry.slotCount,
             )
-            val slots = OrbitRanker.applyPreviousArrangement(
-                ranked = base,
-                previous = settings.lastArrangement,
-                limit = settings.geometry.slotCount,
-            )
+            // The dial keeps its current arrangement while the rule and the target set allow it:
+            // a launch that does not push an app off the ring moves nothing, and one that does
+            // swaps exactly that slot. A changed rule (mode, favourites, slot count) is applied
+            // as-is, because then the user asked for a different arrangement.
+            val latest = _state.value
+            val previousSlots = latest.orbitSlots
+            val ruleUnchanged = arrangedMode == settings.placementMode &&
+                arrangedFavorites == latest.favorites &&
+                arrangedLimit == settings.geometry.slotCount &&
+                previousSlots.isNotEmpty()
+            val slots = if (ruleUnchanged) {
+                OrbitRanker.preserveSlots(base, previousSlots, settings.geometry.slotCount)
+            } else {
+                base
+            }
+            arrangedMode = settings.placementMode
+            arrangedFavorites = latest.favorites
+            arrangedLimit = settings.geometry.slotCount
             val byKey = _state.value.appsByKey
             _state.update {
                 it.copy(
@@ -466,6 +603,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     usageAccessGranted = usageRepository.hasUsageAccess(),
                 )
             }
+            pinVisibleIcons()
             // The ring is chosen *after* the eager icon batch, so its icons have to be asked for
             // explicitly; otherwise a newly promoted app would appear as a letter tile.
             iconLoader.requestAll(
@@ -473,23 +611,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 IconProfile.HOME,
                 IconRequestQueue.VISIBLE,
             )
-            persistArrangement(slots)
         }
     }
 
-    /** Explicit "yenile" from the settings screen. */
+    /** Explicit "yenile" from the settings screen: ranks the dial from scratch. */
     fun refreshOrbitNow() {
         usageCacheAt = 0L
+        arrangedMode = null
         recomputeOrbit(forceUsageRefresh = true)
     }
 
     /**
-     * "Otomatik yerleşime dön": forgets the persisted arrangement and re-ranks purely from
-     * the placement mode (favourites stay pinned, everything else is scored again), instead
-     * of merely re-applying the arrangement that is already on screen.
+     * "Otomatik yerleşime dön": drops the cached usage data and re-ranks the dial purely from the
+     * placement mode and real usage (favourites stay pinned in their saved order).
      */
     fun resetToAutomaticPlacement() {
-        lastArrangementWritten = emptyList()
+        arrangedMode = null
         _state.update {
             it.copy(settings = it.settings.copy(lastArrangement = emptyList()))
         }
@@ -498,13 +635,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             usageCacheAt = 0L
             recomputeOrbit(forceUsageRefresh = true)
         }
-    }
-
-    private suspend fun persistArrangement(slots: List<OrbitSlot>) {
-        val keys = slots.map { it.key }
-        if (keys == lastArrangementWritten) return
-        lastArrangementWritten = keys
-        settingsRepository.setLastArrangement(keys)
     }
 
     /** ORBIT's own launch history is always available; system stats are optional. */
@@ -558,6 +688,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun appDetailsIntent(entry: AppEntry): Intent = repository.appDetailsIntent(entry)
+
+    /** Platform uninstall dialog for [entry]; the user confirms the deletion there. */
+    fun uninstallIntent(entry: AppEntry): Intent = repository.uninstallIntent(entry)
 
     // ---------------------------------------------------------------- favourites / hidden
 
@@ -633,6 +766,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setUsagePeriod(days: Int) {
         viewModelScope.launch { settingsRepository.setUsagePeriodDays(days) }
+    }
+
+    fun setFrequentLimit(count: Int) {
+        viewModelScope.launch { settingsRepository.setFrequentLimit(count) }
     }
 
     fun setDockEnabled(enabled: Boolean) {
@@ -778,7 +915,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .filterNot { it.key in state.hidden }
         }
         _state.update { state -> state.copy(dockApps = resolved) }
+        pinVisibleIcons()
         iconLoader.requestAll(resolved, IconProfile.HOME, IconRequestQueue.VISIBLE)
+    }
+
+    /**
+     * The dial and the dock are the only HOME-resolution consumers that stay on screen; pinning
+     * them keeps their bitmaps out of the LRU trim when unrelated HOME icons are published.
+     */
+    private fun pinVisibleIcons() {
+        val state = _state.value
+        iconStore.pinHome(state.orbitApps.map { it.key } + state.dockApps.map { it.key })
     }
 
     // ---------------------------------------------------------------- widgets

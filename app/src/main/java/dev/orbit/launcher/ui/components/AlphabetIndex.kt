@@ -94,11 +94,7 @@ fun AlphabetIndex(
                 ) {
                     Text(
                         text = entry.letter,
-                        color = when {
-                            isActive -> OrbitColors.TextPrimary
-                            entry.available -> OrbitColors.TextSecondary
-                            else -> OrbitColors.TextMuted.copy(alpha = 0.35f)
-                        },
+                        color = if (isActive) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
                         fontSize = 9.5.sp,
                         lineHeight = 10.sp,
                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,

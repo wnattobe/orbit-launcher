@@ -35,6 +35,9 @@ object OrbitColors {
 
     val Glass = Color(0xFF26345D)
     val Scrim = Color(0xFF05091C)
+
+    /** Destructive actions only (uninstall). Kept out of the palette so a theme cannot hide it. */
+    val Danger = Color(0xFFF2555A)
 }
 
 /** Layout tokens. Fractions are relative to the current window so nothing is pixel-bound. */

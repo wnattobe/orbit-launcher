@@ -48,6 +48,22 @@ class PrefsCodecTest {
     }
 
     @Test
+    fun `uninstalling a package drops only its own dock keys`() {
+        val keys = listOf(
+            "com.example/a.A#0",
+            "com.example/b.B#0",
+            "com.example/a.A#10",
+            "com.examples/a.A#0",
+        )
+        val remaining = PrefsCodec.removePackageEntries(keys, "com.example", 0L)
+        // Same package in another profile and a lookalike package name must survive.
+        assertEquals(
+            listOf("com.example/a.A#10", "com.examples/a.A#0"),
+            remaining,
+        )
+    }
+
+    @Test
     fun `blank raw values decode to empty`() {
         assertTrue(PrefsCodec.parseRecent(null).isEmpty())
         assertTrue(PrefsCodec.parseRecent("  ").isEmpty())

@@ -43,6 +43,21 @@ object PrefsCodec {
     fun encodeLaunchCounts(counts: Map<String, Int>): String =
         counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
 
+    /**
+     * Drops the entries that belong to [packageName] for the profile with [serial]. App keys are
+     * "package/activity#serial"; matching both parts means an uninstall in one profile cannot
+     * remove the same package's entry in another profile.
+     */
+    fun removePackageEntries(
+        keys: List<String>,
+        packageName: String,
+        serial: Long,
+    ): List<String> {
+        val prefix = "$packageName/"
+        val suffix = "#$serial"
+        return keys.filterNot { key -> key.startsWith(prefix) && key.endsWith(suffix) }
+    }
+
     /** Increments the persisted counter for [key] inside [counts]. */
     fun incrementLaunchCount(counts: Map<String, Int>, key: String): Map<String, Int> =
         counts + (key to (counts[key] ?: 0) + 1)

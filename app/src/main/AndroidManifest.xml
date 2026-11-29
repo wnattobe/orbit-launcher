@@ -24,6 +24,16 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedByAppOp,ProtectedPermissions" />
 
+    <!--
+      Uninstalling from the long-press sheet opens the platform's own confirmation dialog
+      (ACTION_DELETE). The system refuses to show that dialog for a caller without
+      REQUEST_DELETE_PACKAGES (measured on the device: "Uid ... does not have
+      android.permission.REQUEST_DELETE_PACKAGES" and the dialog closed immediately). This is a
+      normal permission, granted at install time, no prompt; ORBIT still cannot delete anything
+      on its own — the user confirms every removal in the system dialog.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

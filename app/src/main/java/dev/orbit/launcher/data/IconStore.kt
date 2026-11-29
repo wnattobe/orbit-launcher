@@ -9,27 +9,42 @@ import androidx.compose.ui.graphics.ImageBitmap
  *
  * Before this class the icons lived in `LauncherUiState`, which meant every icon that finished
  * decoding produced a new state object and recomposed the whole launcher (root, home dial, panel)
- * -- measured at 66 full recompositions during one sweep of the app list. A snapshot map read
- * through [get] subscribes only to that one key, so publishing an icon recomposes exactly the
- * tile that shows it.
+ * -- measured at 66 full recompositions during one sweep of the app list. Publishing through this
+ * store removes the state-object copy from the hot path and coalesces a decode burst into one
+ * publication per ~8 ms flush (see `IconLoader`).
+ *
+ * Note on Compose semantics: a `SnapshotStateMap` read is tracked per map, not per key, so a
+ * publish invalidates the composables that read the store (the visible dial/dock tiles and the
+ * panel rows) rather than exactly one tile. Turning the map into per-key `MutableState` objects
+ * would narrow that further, but every reader here indexes by key inside an already small visible
+ * window and publishes are batched, so the extra indirection was not worth it.
  *
  * Two maps, not one, because the launcher shows the same app at two sizes: the orbit/dock tiles
  * need the full 72 dp icon and the panel rows need a 40 dp one. Keeping them apart means the
  * panel never pins a 216 px bitmap for a 40 dp row, and the orbit can never receive a
  * low-resolution icon -- `get` (the `Map` view) only ever answers with the HOME profile.
  *
+ * Eviction is least-recently-published, and the apps currently on the dial/dock are pinned so a
+ * long-lived but still visible orbit icon can never be dropped by unrelated HOME publications.
+ *
  * The class still is an honest `Map<String, ImageBitmap>` over the HOME profile, so existing code
- * that takes `Map<String, ImageBitmap>` keeps working and keeps its fine-grained subscription as
- * long as it only indexes by key.
+ * that takes `Map<String, ImageBitmap>` keeps working.
  */
 class IconStore(
     private val home: SnapshotStateMap<String, ImageBitmap> = mutableStateMapOf(),
     private val panel: SnapshotStateMap<String, ImageBitmap> = mutableStateMapOf(),
 ) : Map<String, ImageBitmap> by home {
 
-    /** Insertion order per profile, so each map can drop its least recently published icon. */
+    /** Publish order per profile: the first entry is the least recently published icon. */
     private val homeOrder = ArrayDeque<String>()
     private val panelOrder = ArrayDeque<String>()
+
+    /**
+     * HOME keys that must survive eviction because they are still on screen (dial and dock).
+     * Without this the oldest published icon is dropped first, which can be a long-lived orbit
+     * icon rather than an icon from a long-closed screen.
+     */
+    private val pinnedHome = HashSet<String>()
 
     override operator fun get(key: String): ImageBitmap? = home[key]
 
@@ -39,14 +54,36 @@ class IconStore(
     fun put(appKey: String, icon: ImageBitmap, profile: IconProfile) {
         when (profile) {
             IconProfile.HOME -> {
-                if (home.put(appKey, icon) == null) homeOrder.addLast(appKey)
-                trim(home, homeOrder, MAX_HOME)
+                putRecentlyUsed(home, homeOrder, appKey, icon)
+                trim(home, homeOrder, MAX_HOME, pinnedHome)
             }
             IconProfile.PANEL -> {
-                if (panel.put(appKey, icon) == null) panelOrder.addLast(appKey)
+                putRecentlyUsed(panel, panelOrder, appKey, icon)
                 trim(panel, panelOrder, MAX_PANEL)
             }
         }
+    }
+
+    private fun putRecentlyUsed(
+        map: SnapshotStateMap<String, ImageBitmap>,
+        order: ArrayDeque<String>,
+        appKey: String,
+        icon: ImageBitmap,
+    ) {
+        map.put(appKey, icon)
+        // A re-publish (app updated, icon reloaded) must move the key to the young end, otherwise
+        // the order is FIFO and a freshly drawn icon can be the next one evicted.
+        order.remove(appKey)
+        order.addLast(appKey)
+    }
+
+    /** Marks the apps whose HOME icons are visible right now (dial and dock). */
+    fun pinHome(keys: Collection<String>) {
+        val next = keys.toHashSet()
+        if (next == pinnedHome) return
+        pinnedHome.clear()
+        pinnedHome.addAll(next)
+        trim(home, homeOrder, MAX_HOME, pinnedHome)
     }
 
     /** Bitmap count actually resident, per profile (used by the memory report). */
@@ -68,10 +105,23 @@ class IconStore(
         }
     }
 
-    private fun trim(map: SnapshotStateMap<String, ImageBitmap>, order: ArrayDeque<String>, max: Int) {
-        while (order.size > max) {
-            val oldest = order.removeFirst()
-            map.remove(oldest)
+    private fun trim(
+        map: SnapshotStateMap<String, ImageBitmap>,
+        order: ArrayDeque<String>,
+        max: Int,
+        keep: Set<String> = emptySet(),
+    ) {
+        // Skip pinned keys instead of stopping at the first one, so the map can still shrink for
+        // every unpinned entry when the visible set has grown larger than the cap.
+        var index = 0
+        while (order.size > max && index < order.size) {
+            val candidate = order.elementAt(index)
+            if (candidate in keep) {
+                index++
+                continue
+            }
+            order.removeAt(index)
+            map.remove(candidate)
         }
     }
 
@@ -80,12 +130,15 @@ class IconStore(
         panel.remove(appKey)
         homeOrder.remove(appKey)
         panelOrder.remove(appKey)
+        pinnedHome.remove(appKey)
     }
 
     /** Drops every icon whose app is gone; keeps the maps from outliving the package list. */
     fun retainOnly(keys: Set<String>) {
         home.keys.toList().forEach { key -> if (key !in keys) remove(key) }
         panel.keys.toList().forEach { key -> if (key !in keys) remove(key) }
+        // The map itself is clean; this keeps the pin set from growing with uninstalled apps.
+        pinnedHome.retainAll(keys)
     }
 
     /** Drops the icons of one package (an update replaced its drawable). */
@@ -107,6 +160,8 @@ class IconStore(
          * ever falling back to a letter tile. The HOME cap stays small because the orbit, the dock
          * and the favourites are a handful of icons; the least recently published ones are
          * re-decoded from the disk cache in a couple of milliseconds if they are ever needed.
+         * Keys pinned by [pinHome] are never evicted, so the cap can be exceeded by the dial/dock
+         * set alone; that set is bounded (10 + 5) and small.
          */
         const val MAX_HOME = 48
         const val MAX_PANEL = 300

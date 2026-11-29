@@ -5,7 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.os.Binder
+import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -46,8 +46,11 @@ import java.io.File
  * Even a debug build can be attacked by any other app on the phone through this exported
  * receiver, so on top of the source-set separation:
  *
- * - only the app itself, the ADB shell (uid 2000) or root may trigger it — every other caller
- *   is dropped before any extra is read;
+ * - the receiver is declared with `android:permission="android.permission.DUMP"` in the debug
+ *   manifest, so the platform only delivers a probe sent by the ADB shell (uid 2000), root or
+ *   the system; ordinary third-party apps cannot hold that permission. The previous in-code
+ *   check used `Binder.getCallingUid()`, which always reports ORBIT's own uid inside an
+ *   asynchronously dispatched `onReceive`, so it let every caller through;
  * - `set_wallpaper` / `clear_wallpaper` accept no arbitrary file path: only image files inside a
  *   small whitelist of user media directories, with an extension and a size cap, and the
  *   canonical path is re-checked so `..` escapes cannot leave the whitelist;
@@ -60,10 +63,24 @@ class ProbeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (!BuildConfig.DEBUG) return
-        val callingUid = Binder.getCallingUid()
-        if (callingUid != Process.myUid() && callingUid != UID_SHELL && callingUid != UID_ROOT) {
-            Log.w(TAG, "ignored probe broadcast from uid $callingUid")
-            return
+        // The manifest permission is the real gate: the platform checks it against the sender
+        // before onReceive runs, and only shell/root/system hold DUMP. API 34+ can also name the
+        // sender, so use that as defense in depth. Never use Binder.getCallingUid() here: the
+        // broadcast is dispatched asynchronously, so it always reports ORBIT's own uid and the
+        // check would silently accept every caller.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val senderUid = sentFromUid
+            // -1 means the sender did not share its identity (the platform only forwards it when
+            // the sender opts in, and `adb shell am broadcast` does not). Such a broadcast has
+            // already passed the manifest DUMP gate, so only tighten senders that do share one.
+            if (senderUid != Process.INVALID_UID &&
+                senderUid != Process.myUid() &&
+                senderUid != UID_SHELL &&
+                senderUid != UID_ROOT
+            ) {
+                Log.w(TAG, "ignored probe broadcast from uid $senderUid")
+                return
+            }
         }
 
         when {
