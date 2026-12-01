@@ -32,7 +32,7 @@ Retain the ORBIT name and orbital interaction. The user explicitly delegates cre
 
 ## Evidence on Hand
 
-Source, feature catalog, unit tests, previous performance reports, original design kit, and an installed application. Baseline screenshots live under review/redesign/before. Prior S20 FE test reports are historical evidence only, not validation of this redesign.
+Source, feature catalog, unit tests, previous performance reports, original design kit, and an installed application. Baseline screenshots live under docs/review/redesign/before. Prior S20 FE test reports are historical evidence only, not validation of this redesign.
 
 ## Product Principles
 

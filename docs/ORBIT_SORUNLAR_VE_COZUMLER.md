@@ -1,8 +1,8 @@
 # ORBIT Launcher — Sorunlar, Çözümler ve Bırakılanlar
 
-Bu belge, `review/reviewed.md` dış incelemesinin kaynak kodla doğrulanması sonucunda **düzeltilen** bulguları, **yanlış pozitif** çıkanları ve bilinçli olarak **düzeltilmeyen** konuları tek yerde toplar. Kapsam sürüm **1.2.1** (versionCode 4) ve `dev.orbit.launcher` paketidir.
+Bu belge, `docs/review/reviewed.md` dış incelemesinin kaynak kodla doğrulanması sonucunda **düzeltilen** bulguları, **yanlış pozitif** çıkanları ve bilinçli olarak **düzeltilmeyen** konuları tek yerde toplar. Kapsam sürüm **1.2.1** (versionCode 4) ve `dev.orbit.launcher` paketidir.
 
-- İnceleme kaynağı: `review/reviewed.md`
+- İnceleme kaynağı: `docs/review/reviewed.md`
 - Doğrulama: JVM birim testleri + `assembleDebug` / `assembleRelease` + fiziksel **Samsung Galaxy S22 (SM-S901E, Android 16 / One UI 8.0)**
 - İlke: yalnızca kodla doğrulanabilen ve gerçekten kırık olan bulgular düzeltildi; davranışı/semantiği değiştiren veya spekülatif öneriler bırakıldı.
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import time
 from redesign_device import adb, find, hierarchy, open_route, preserved_preferences, reveal, snapshot, start_fresh, tap
 
-OUT = Path('review/redesign/device')
+OUT = Path('docs/review/redesign/device')
 KEYS = {
     'font_scale': ('system', 'font_scale'),
     'accelerometer_rotation': ('system', 'accelerometer_rotation'),

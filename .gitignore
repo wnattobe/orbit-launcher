@@ -19,7 +19,11 @@ dump-launched.xml
 tmp/
 perf/
 tools/__pycache__/
-review/redesign/
+docs/review/redesign/
+
+# Screenshots and scratch captures are not kept in the repository
+docs/**/*.png
+!app/src/**/*.png
 
 # OS noise
 .DS_Store

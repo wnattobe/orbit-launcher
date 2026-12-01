@@ -7,7 +7,7 @@ import subprocess
 import time
 from redesign_device import adb, center, find, hierarchy, snapshot, start_fresh, tap
 
-OUT = Path("review/redesign/device")
+OUT = Path("docs/review/redesign/device")
 result_path = OUT / "flows-results.json"
 RESULTS = [r for r in json.loads(result_path.read_text()) if r['status'] == 'PASS'] if result_path.exists() else []
 

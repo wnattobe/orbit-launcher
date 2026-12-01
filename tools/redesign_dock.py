@@ -10,7 +10,7 @@ results = []
 
 def record(name, **details):
     results.append(dict(check=name, status="PASS", **details))
-    Path("review/redesign/device/dock-results.json").write_text(json.dumps(results, ensure_ascii=True, indent=2))
+    Path("docs/review/redesign/device/dock-results.json").write_text(json.dumps(results, ensure_ascii=True, indent=2))
     print(json.dumps(results[-1], ensure_ascii=True), flush=True)
 
 

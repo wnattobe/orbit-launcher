@@ -11,7 +11,7 @@ ROUTES = [
     ("gestures", "Hareketler"), ("default-home", "Varsayılan Ana Ekran"),
     ("about", "ORBIT Hakkında"),
 ]
-result_path = Path("review/redesign/device/routes-results.json")
+result_path = Path("docs/review/redesign/device/routes-results.json")
 results = json.loads(result_path.read_text()) if result_path.exists() else []
 for name, title in ROUTES:
     if any(r['route'] == name and r['status'] == 'PASS' for r in results):

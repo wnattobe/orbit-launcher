@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 from redesign_device import adb, center, find, hierarchy, nodes, open_route, preserved_preferences, reveal, snapshot, start_fresh, tap
 
-OUT = Path('review/redesign/device')
+OUT = Path('docs/review/redesign/device')
 results = []
 
 
