@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,7 +77,7 @@ fun AppIconTile(
             .size(size)
             .clip(shape)
             .background(palette.glass)
-            .border(1.dp, palette.primary.copy(alpha = 0.18f), shape),
+            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -145,7 +146,7 @@ fun OrbitAppTile(
 
     Box(
         modifier = modifier
-            .size(size)
+            .size(maxOf(size, 48.dp))
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -169,8 +170,8 @@ fun OrbitAppTile(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            palette.primary.copy(alpha = 0.20f),
-                            palette.glow.copy(alpha = 0.10f),
+                            palette.primary.copy(alpha = 0.06f),
+                            palette.glow.copy(alpha = 0.025f),
                             Color.Transparent,
                         ),
                         center = center,
@@ -184,8 +185,8 @@ fun OrbitAppTile(
         AppIconTile(
             icon = icon,
             label = label,
-            size = size * 0.88f,
-            corner = size * 0.24f,
+            size = size * 0.80f,
+            corner = size * 0.22f,
             tint = palette.secondary,
         )
     }
@@ -251,10 +252,10 @@ fun DockAppTile(
                 Text(
                     text = label,
                     color = OrbitColors.TextSecondary,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).size(width = size, height = 14.dp),
+                    modifier = Modifier.padding(top = 4.dp).width(size),
                 )
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +23,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.style.TextAlign
+import dev.orbit.launcher.ui.theme.rememberAnimationsEnabled
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -158,8 +166,9 @@ fun HomeSearchBar(
         modifier = modifier
             .fillMaxWidth()
             .height(OrbitDimens.SearchFieldHeight)
+            .clip(shape)
             .background(palette.glass, shape)
-            .border(1.dp, palette.primary.copy(alpha = 0.26f), shape)
+            .border(1.dp, OrbitColors.Outline.copy(alpha = 0.65f), shape)
             .clickable(onClickLabel = "Uygulama aramasını aç", onClick = onClick)
             // One node for the whole pill: without clearing the children, the placeholder text
             // was announced as a separate item while the clickable parent shipped without a label.
@@ -174,14 +183,15 @@ fun HomeSearchBar(
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SearchGlyph(color = palette.secondary.copy(alpha = 0.9f))
+        SearchGlyph(color = palette.primary)
         Spacer(Modifier.width(12.dp))
         Text(
-            text = "Uygulama ara...",
+            text = "Uygulama ara",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-            color = OrbitColors.TextMuted,
+            color = OrbitColors.TextSecondary,
             modifier = Modifier.weight(1f),
         )
+        OrbitSymbolIcon(OrbitSymbol.Apps, color = OrbitColors.TextMuted)
     }
 }
 
@@ -201,16 +211,17 @@ fun DrawerHandle(
     val shape = RoundedCornerShape(percent = 50)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val animationsEnabled = rememberAnimationsEnabled()
     // Only a real state change recomposes the handle: it used to take the raw 0f..1f progress,
     // which re-ran this composable on every frame of the panel animation.
     val rotation by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = if (animationsEnabled) 220 else 0),
         label = "handleChevron",
     )
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = tween(120),
+        targetValue = if (pressed && animationsEnabled) 0.94f else 1f,
+        animationSpec = tween(if (animationsEnabled) 110 else 0),
         label = "handlePress",
     )
 
@@ -243,14 +254,10 @@ fun DrawerHandle(
             modifier = Modifier
                 .width(if (open) 20.dp else OrbitDimens.HandleWidth)
                 .fillMaxHeight()
-                .background(palette.glass, shape)
-                .border(1.dp, palette.primary.copy(alpha = 0.34f), shape),
+                .background(palette.primary.copy(alpha = 0.55f), shape),
             contentAlignment = Alignment.Center,
         ) {
-            ChevronGlyph(
-                color = palette.highlight.copy(alpha = 0.92f),
-                rotationDegrees = rotation,
-            )
+            // A quiet edge grip; its full 48 dp target remains labeled and draggable.
         }
     }
 }
@@ -275,9 +282,10 @@ fun GlassIconButton(
     val palette = OrbitThemeTokens.palette
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val animationsEnabled = rememberAnimationsEnabled()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = tween(110),
+        targetValue = if (pressed && animationsEnabled) 0.94f else 1f,
+        animationSpec = tween(if (animationsEnabled) 110 else 0),
         label = "glassPress",
     )
     val target = maxOf(size, OrbitDimens.MinTouchTarget)
@@ -299,7 +307,7 @@ fun GlassIconButton(
             modifier = Modifier
                 .size(size)
                 .background(palette.glass, CircleShape)
-                .border(1.dp, palette.primary.copy(alpha = 0.22f), CircleShape),
+                .border(1.dp, OrbitColors.Outline.copy(alpha = 0.65f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             content()
@@ -317,35 +325,45 @@ fun PanelEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     val palette = OrbitThemeTokens.palette
-    Box(modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        val showIllustration = maxHeight >= 260.dp
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (showIllustration) {
+                Box(
+                    Modifier.size(64.dp).background(palette.primary.copy(alpha = 0.10f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { SearchGlyph(color = palette.primary, modifier = Modifier.size(26.dp)) }
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = OrbitColors.TextPrimary,
+                textAlign = TextAlign.Center,
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = OrbitColors.TextSecondary,
+                    textAlign = TextAlign.Center,
                 )
             }
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .background(palette.selectedChip, RoundedCornerShape(percent = 50))
-                        .clickable(onClick = onAction)
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                Button(
+                    onClick = onAction,
+                    modifier = Modifier.height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = OrbitColors.Ink),
                 ) {
                     Text(
                         text = actionLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = OrbitColors.TextPrimary,
+                        color = OrbitColors.Ink,
                     )
                 }
             }

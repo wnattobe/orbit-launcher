@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -27,6 +31,8 @@ import dev.orbit.launcher.domain.IndexLetter
 import dev.orbit.launcher.ui.theme.OrbitColors
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
 import dev.orbit.launcher.ui.theme.OrbitDimens
+import kotlin.math.ceil
+import kotlin.math.abs
 
 /**
  * Vertical A-Z index with Turkish letters (Ç, Ğ, İ, I, Ö, Ş, Ü). Tap or drag anywhere on the
@@ -43,11 +49,23 @@ fun AlphabetIndex(
     val currentCallback = rememberUpdatedState(onLetterSelected)
     val currentLetters = rememberUpdatedState(letters)
 
+    BoxWithConstraints(modifier.width(OrbitDimens.AlphabetWidth).fillMaxHeight()) {
+    val stride = ceil(letters.size * 14f * LocalDensity.current.fontScale / maxHeight.value.coerceAtLeast(1f))
+        .toInt().coerceAtLeast(1)
+    val activeIndex = letters.indexOfFirst { it.letter == activeLetter }
     Column(
-        modifier = modifier
+        modifier = Modifier
             .width(OrbitDimens.AlphabetWidth)
             .fillMaxHeight()
-            .semantics { contentDescription = "Alfabetik uygulama indeksi" }
+            .semantics {
+                contentDescription = "Alfabetik uygulama indeksi"
+                customActions = letters.filter { it.available }.map { entry ->
+                    CustomAccessibilityAction("${entry.letter} harfine git") {
+                        currentCallback.value(entry.letter)
+                        true
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -75,7 +93,7 @@ fun AlphabetIndex(
                 }
             },
     ) {
-        letters.forEach { entry ->
+        letters.forEachIndexed { index, entry ->
             val isActive = entry.letter == activeLetter && entry.available
             Box(
                 modifier = Modifier
@@ -83,7 +101,7 @@ fun AlphabetIndex(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
+                if (isActive || (index % stride == 0 && (activeIndex < 0 || abs(index - activeIndex) >= stride))) Box(
                     modifier = Modifier
                         .size(17.dp)
                         .clip(CircleShape)
@@ -94,7 +112,7 @@ fun AlphabetIndex(
                 ) {
                     Text(
                         text = entry.letter,
-                        color = if (isActive) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+                        color = if (isActive) OrbitColors.Ink else OrbitColors.TextSecondary,
                         fontSize = 9.5.sp,
                         lineHeight = 10.sp,
                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
@@ -103,5 +121,6 @@ fun AlphabetIndex(
                 }
             }
         }
+    }
     }
 }

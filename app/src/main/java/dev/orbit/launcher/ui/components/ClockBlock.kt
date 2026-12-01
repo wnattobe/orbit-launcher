@@ -1,6 +1,7 @@
 package dev.orbit.launcher.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset as GeometryOffset
@@ -66,8 +68,6 @@ fun ClockBlock(modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.S
     val now by rememberCurrentTime()
     val timeText = TurkishText.formatTime(now)
     val dateText = TurkishText.formatDate(now)
-    val hours = timeText.substringBefore(':')
-    val minutes = timeText.substringAfter(':', timeText)
     val palette = OrbitThemeTokens.palette
     // Original mode shows the wallpaper without ORBIT's shade, so a bright photo would swallow
     // white text. Two soft shadows (a tight one and a wide one) restore the contrast locally
@@ -81,34 +81,35 @@ fun ClockBlock(modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.S
         emptyList()
     }
 
+    BoxWithConstraints(modifier) {
+    val timeSize = minOf(72f, maxWidth.value / (2.9f * LocalDensity.current.fontScale)).sp
     Column(
-        modifier = modifier.semantics(mergeDescendants = true) {
+        modifier = Modifier.semantics(mergeDescendants = true) {
             contentDescription = "Saat $timeText, $dateText"
         },
     ) {
         Text(
-            text = buildAnnotatedString {
-                append(hours)
-                withStyle(SpanStyle(color = palette.primary, fontWeight = FontWeight.Light)) {
-                    append(":")
-                    append(minutes)
-                }
-            },
+            text = timeText,
             style = MaterialTheme.typography.displayLarge.copy(
                 shadow = shadow.firstOrNull() ?: Shadow.None,
+                fontFeatureSettings = "tnum",
+                fontSize = timeSize,
+                lineHeight = timeSize * 1.12f,
             ),
             color = OrbitColors.TextPrimary,
             textAlign = textAlign,
+            maxLines = 1,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = dateText,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 shadow = shadow.getOrNull(1) ?: Shadow.None,
             ),
             color = if (palette.wallpaperTextShadow) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
             textAlign = textAlign,
         )
+    }
     }
 }

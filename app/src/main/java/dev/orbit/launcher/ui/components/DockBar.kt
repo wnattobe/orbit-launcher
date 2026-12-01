@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ import androidx.compose.ui.zIndex
 import dev.orbit.launcher.data.AppEntry
 import dev.orbit.launcher.ui.theme.OrbitDimens
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
+import dev.orbit.launcher.ui.theme.OrbitColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -80,14 +82,14 @@ fun DockBar(
         // Fit the slots into the real available width: shrink the icon first, drop the
         // labels next, and only then let the slot approach the 48 dp minimum. The dock can
         // never extend outside the screen this way, on any width or density.
-        val horizontalPadding = 14.dp
-        val spacing = 12.dp
+        val horizontalPadding = 12.dp
+        val spacing = if (apps.size >= 5) 6.dp else 12.dp
         val count = apps.size.coerceAtLeast(1)
         val maxSlotByWidth = with(density) {
             (maxWidth - horizontalPadding * 2 - spacing * (count - 1)) / count
         }
         val baseSlot = OrbitDimens.DockSlotSize * iconScale
-        val slotSize = min(baseSlot, maxSlotByWidth).coerceAtLeast(40.dp)
+        val slotSize = min(baseSlot, maxSlotByWidth).coerceAtLeast(48.dp)
         val labels = showLabels && slotSize >= 46.dp && maxSlotByWidth >= 52.dp
         val slotStepPx = with(density) { (slotSize + spacing).toPx() }
 
@@ -100,9 +102,9 @@ fun DockBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (labels) OrbitDimens.DockHeight + 16.dp else OrbitDimens.DockHeight)
+                .height(slotSize + if (labels) (24f * density.fontScale).dp + 16.dp else 24.dp)
                 .background(palette.glass, shape)
-                .border(1.dp, palette.primary.copy(alpha = 0.22f), shape),
+                .border(0.5.dp, OrbitColors.Outline.copy(alpha = 0.55f), shape),
             contentAlignment = Alignment.Center,
         ) {
             Row(
@@ -186,7 +188,8 @@ fun DockBar(
                             showLabel = labels,
                             onClick = { onAppClick(app) },
                             interactive = false,
-                            modifier = Modifier.size(if (labels) slotSize + 18.dp else slotSize),
+                            modifier = Modifier.width(slotSize).height(
+                                slotSize + if (labels) (24f * density.fontScale).dp else 0.dp),
                         )
                     }
                 }

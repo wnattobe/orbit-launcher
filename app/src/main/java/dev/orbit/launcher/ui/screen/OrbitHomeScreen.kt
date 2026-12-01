@@ -3,6 +3,11 @@ package dev.orbit.launcher.ui.screen
 import dev.orbit.launcher.BuildConfig
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import dev.orbit.launcher.data.AppEntry
@@ -37,6 +46,10 @@ import dev.orbit.launcher.ui.components.GlassIconButton
 import dev.orbit.launcher.ui.components.HomeSearchBar
 import dev.orbit.launcher.ui.components.OrbitDial
 import dev.orbit.launcher.ui.components.WidgetRail
+import dev.orbit.launcher.ui.components.OrbitSymbol
+import dev.orbit.launcher.ui.components.OrbitSymbolIcon
+import dev.orbit.launcher.ui.theme.OrbitColors
+import dev.orbit.launcher.ui.theme.OrbitThemeTokens
 import dev.orbit.launcher.ui.theme.OrbitDimens
 import dev.orbit.launcher.widget.OrbitWidgetHost
 
@@ -79,7 +92,11 @@ fun OrbitHomeScreen(
         // In landscape (and on very short screens) a clock, a dial, widgets, a dock and a search
         // pill cannot share the height without covering each other, so the column scrolls and the
         // dial takes a fixed, honest slice instead of squeezing the other rows to zero.
-        val compact = maxHeight < 560.dp
+        val requiredHeight = 560.dp +
+            (if (settings.widgetIds.isNotEmpty()) 170.dp else 0.dp) +
+            (if (settings.dockEnabled && state.dockApps.isNotEmpty()) 90.dp else 0.dp) +
+            (if (!state.isDefaultHome) 100.dp else 0.dp)
+        val compact = maxHeight < requiredHeight || LocalDensity.current.fontScale > 1.3f
         val availableHeight = maxHeight
         val scrollState = rememberScrollState()
         val columnModifier = if (compact) {
@@ -96,17 +113,26 @@ fun OrbitHomeScreen(
                     .fillMaxWidth()
                     .padding(top = 6.dp)
                     .graphicsLayer { alpha = fadeText() },
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ClockBlock()
-                    if (!state.isDefaultHome) {
-                        DefaultHomeCard(onRequest = onRequestDefaultHome, compact = compact)
-                    }
-                }
+                OrbitSymbolIcon(OrbitSymbol.Orbit, color = OrbitThemeTokens.palette.primary)
+                Text(
+                    "orbit",
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp),
+                    color = OrbitColors.TextPrimary,
+                )
                 GlassIconButton(contentDescription = "ORBIT ayarlarını aç", onClick = onOpenSettings) {
                     GearGlyph()
                 }
+            }
+            ClockBlock(Modifier.padding(top = if (compact) 8.dp else 20.dp).graphicsLayer { alpha = fadeText() })
+            if (!state.isDefaultHome) {
+                DefaultHomeCard(
+                    onRequest = onRequestDefaultHome,
+                    compact = compact,
+                    modifier = Modifier.padding(top = 12.dp).graphicsLayer { alpha = fadeText() },
+                )
             }
 
             // The dial claims all remaining vertical space and is measured against it, so it can
@@ -154,6 +180,27 @@ fun OrbitHomeScreen(
                 }
             }
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = fadeText() }
+                    .background(OrbitThemeTokens.palette.glass, RoundedCornerShape(18.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Yörüngeyi kişiselleştir", onClick = onOpenSettings)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Senin yörüngen", style = MaterialTheme.typography.titleSmall, color = OrbitColors.TextPrimary)
+                    Text(
+                        if (state.isLoading) "Uygulamaların hazırlanıyor…" else
+                            "${settings.placementMode.label} · ${state.orbitApps.size} uygulama",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrbitColors.TextSecondary,
+                    )
+                }
+                OrbitSymbolIcon(OrbitSymbol.Arrow, color = OrbitThemeTokens.palette.primary)
+            }
+
             if (settings.widgetIds.isNotEmpty()) {
                 WidgetRail(
                     widgetIds = settings.widgetIds,
@@ -179,14 +226,14 @@ fun OrbitHomeScreen(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HomeSearchBar(
                 onClick = onOpenSearch,
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { alpha = fadeText() },
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

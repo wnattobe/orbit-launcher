@@ -19,6 +19,7 @@ dump-launched.xml
 tmp/
 perf/
 tools/__pycache__/
+review/redesign/
 
 # OS noise
 .DS_Store

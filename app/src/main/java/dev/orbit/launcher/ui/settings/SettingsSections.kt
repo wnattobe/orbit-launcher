@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -76,7 +77,7 @@ fun DockSection(
     ) {
         SettingsCard(
             title = "Dock",
-            subtitle = "3-${OrbitSettings.DOCK_MAX_SLOTS} uygulama. Ana ekranda tutup sürükleyerek sıralayabilirsiniz.",
+            subtitle = "1-${OrbitSettings.DOCK_MAX_SLOTS} uygulama. Ana ekranda tutup sürükleyerek sıralayabilirsiniz.",
         ) {
             SwitchRow(
                 label = "Dock'u göster",
@@ -172,7 +173,11 @@ private fun DockMove(label: String, enabled: Boolean, onClick: () -> Unit) {
             .size(OrbitDimens.MinTouchTarget)
             .semantics {
                 role = Role.Button
-                contentDescription = label
+                contentDescription = when (label) {
+                    "↑" -> "Dock uygulamasını yukarı taşı"
+                    "↓" -> "Dock uygulamasını aşağı taşı"
+                    else -> "Dock uygulamasını kaldır"
+                }
             }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -207,10 +212,9 @@ fun WidgetsSection(
     // rotation while the provider's configuration activity is in front cannot strand it.
     var pendingId by rememberSaveable { mutableStateOf(-1) }
     var pendingGrantId by rememberSaveable { mutableStateOf(-1) }
+    var pendingGrantProvider by rememberSaveable { mutableStateOf<String?>(null) }
     val pending: Pair<Int, AppWidgetProviderInfo>? =
         if (pendingId >= 0) viewModel.widgetHost.infoFor(pendingId)?.let { pendingId to it } else null
-    val pendingGrant: Pair<Int, AppWidgetProviderInfo>? =
-        if (pendingGrantId >= 0) viewModel.widgetHost.infoFor(pendingGrantId)?.let { pendingGrantId to it } else null
 
     val configureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -252,16 +256,24 @@ fun WidgetsSection(
     val grantLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        val target = pendingGrant ?: return@rememberLauncherForActivityResult
+        val id = pendingGrantId
+        if (id < 0) return@rememberLauncherForActivityResult
+        // An unbound id has no AppWidgetProviderInfo. Resolve the provider identity saved before
+        // launching Android's permission activity, including across a configuration change.
+        val info = viewModel.widgetHost.infoFor(id) ?: viewModel.widgetProviders().firstOrNull {
+            it.provider.flattenToString() == pendingGrantProvider
+        }
         pendingGrantId = -1
-        if (result.resultCode == Activity.RESULT_OK && viewModel.widgetHost.bind(target.first, target.second)) {
-            if (viewModel.widgetHost.hasConfiguration(target.second)) {
-                launchConfigure(target.first, target.second)
+        pendingGrantProvider = null
+        if (result.resultCode == Activity.RESULT_OK && info != null &&
+            (viewModel.widgetHost.isBound(id) || viewModel.widgetHost.bind(id, info))) {
+            if (viewModel.widgetHost.hasConfiguration(info)) {
+                launchConfigure(id, info)
             } else {
-                viewModel.persistWidgetId(target.first)
+                viewModel.persistWidgetId(id)
             }
         } else {
-            viewModel.discardWidgetId(target.first)
+            viewModel.discardWidgetId(id)
             viewModel.postMessage("Widget izni verilmedi.")
         }
     }
@@ -280,6 +292,7 @@ fun WidgetsSection(
         }
         // Not granted yet: ask the system instead of failing silently.
         pendingGrantId = id
+        pendingGrantProvider = info.provider.flattenToString()
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
@@ -287,6 +300,7 @@ fun WidgetsSection(
         val launched = runCatching { grantLauncher.launch(intent) }.isSuccess
         if (!launched) {
             pendingGrantId = -1
+            pendingGrantProvider = null
             viewModel.discardWidgetId(id)
             viewModel.postMessage("Bu cihazda widget bağlama izni açılamadı.")
         }
@@ -345,7 +359,9 @@ fun WidgetsSection(
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                         color = palette.accent,
                         modifier = Modifier
-                            .clickable { viewModel.removeWidget(id) }
+                            .clickable(role = Role.Button, onClickLabel = "Widget'ı kaldır") { viewModel.removeWidget(id) }
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 48.dp)
                             .padding(horizontal = 8.dp, vertical = 16.dp),
                     )
                 }
@@ -406,6 +422,14 @@ fun WidgetsSection(
                     }
                 },
             )
+            if (providerQuery.isNotBlank() && filteredProviders.isEmpty()) {
+                Text(
+                    text = "Eşleşen widget sağlayıcısı bulunamadı. Farklı bir ad deneyin.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OrbitColors.TextSecondary,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
             Spacer(Modifier.height(6.dp))
             LazyColumn(
                 modifier = Modifier
@@ -440,7 +464,9 @@ fun WidgetsSection(
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                             color = palette.highlight,
                             modifier = Modifier
-                                .clickable { addWidget(info) }
+                                .clickable(role = Role.Button, onClickLabel = "${viewModel.widgetHost.providerLabel(info)} widget'ını ekle") { addWidget(info) }
+                                .heightIn(min = 48.dp)
+                                .widthIn(min = 48.dp)
                                 .padding(horizontal = 8.dp, vertical = 16.dp),
                         )
                     }
@@ -683,6 +709,7 @@ private fun SearchableAppList(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(palette.glass, RoundedCornerShape(percent = 50))
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
                 .semantics { contentDescription = "Uygulama ara" },
             decorationBox = { inner ->
@@ -704,6 +731,16 @@ private fun SearchableAppList(
         modifier = modifier.fillMaxWidth().heightIn(max = 460.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
     ) {
+        if (filtered.isEmpty()) {
+            item {
+                Text(
+                    text = "Sonuç bulunamadı. Farklı bir uygulama adı deneyin.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OrbitColors.TextSecondary,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+        }
         items(filtered, key = { it.key }) { app ->
             val icon = icons.panelIcon(app.key)
             if (icon == null) onIconNeeded(app)
@@ -747,13 +784,16 @@ private fun SearchableAppList(
                             palette.primary.copy(alpha = 0.25f),
                             RoundedCornerShape(percent = 50),
                         )
-                        .clickable { onToggle(app) }
+                        .clickable(role = Role.Button, onClickLabel = "${app.label}: ${actionLabel(app)}") { onToggle(app) }
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 48.dp)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = actionLabel(app),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (active) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+                        color = if (active) OrbitColors.Ink else OrbitColors.TextSecondary,
                     )
                 }
             }

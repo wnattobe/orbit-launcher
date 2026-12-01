@@ -18,52 +18,54 @@ import dev.orbit.launcher.data.MotionStyle
  * user's chosen theme.
  */
 object OrbitColors {
-    val Background = Color(0xFF0B1230)
-    val BackgroundDeep = Color(0xFF11102F)
-    val Navy = Color(0xFF172650)
-    val Panel = Color(0xFF17213F)
-    val PanelElevated = Color(0xFF1D2950)
+    val Background = Color(0xFF101116)
+    val BackgroundDeep = Color(0xFF14151B)
+    val Navy = Color(0xFF252631)
+    val Panel = Color(0xFF1C1D25)
+    val PanelElevated = Color(0xFF272832)
 
     val Purple = Color(0xFF9B5CFF)
     val Violet = Color(0xFFC17BFF)
     val Blue = Color(0xFF3C8DFF)
     val Cyan = Color(0xFF45D5FF)
 
-    val TextPrimary = Color(0xFFF6F7FF)
-    val TextSecondary = Color(0xFFB9C2DF)
-    val TextMuted = Color(0xFF8A94B8)
+    val TextPrimary = Color(0xFFF4F2F7)
+    val TextSecondary = Color(0xFFC4C2CE)
+    val TextMuted = Color(0xFFAAA8B6)
+    val Ink = Color(0xFF16131E)
+    val Outline = Color(0xFF3D3D49)
 
-    val Glass = Color(0xFF26345D)
-    val Scrim = Color(0xFF05091C)
+    val Glass = Color(0xFF30303C)
+    val Scrim = Color(0xFF09090E)
 
     /** Destructive actions only (uninstall). Kept out of the palette so a theme cannot hide it. */
-    val Danger = Color(0xFFF2555A)
+    val Danger = Color(0xFFFFA8AD)
 }
 
 /** Layout tokens. Fractions are relative to the current window so nothing is pixel-bound. */
 object OrbitDimens {
-    val ScreenPadding = 22.dp
+    val ScreenPadding = 24.dp
     val SmallGap = 8.dp
     val MediumGap = 14.dp
     val LargeGap = 24.dp
 
     // Right-side app panel
-    const val PanelWidthFraction = 0.70f
+    const val PanelWidthFraction = 0.94f
     val PanelMinWidth = 280.dp
-    val PanelMaxWidth = 430.dp
-    val PanelCorner = 30.dp
-    val PanelRowHeight = 56.dp
+    val PanelMaxWidth = 480.dp
+    val PanelCorner = 28.dp
+    val PanelRowHeight = 64.dp
     val PanelIconSize = 40.dp
     val PanelIconCorner = 12.dp
-    val PanelHorizontalPadding = 14.dp
-    val AlphabetWidth = 26.dp
-    val SearchFieldHeight = 48.dp
+    val PanelHorizontalPadding = 20.dp
+    val AlphabetWidth = 32.dp
+    val SearchFieldHeight = 56.dp
     val FilterChipHeight = 48.dp
 
     // Gesture band (kept clear of the system back-gesture edge)
     val DragEdgeInset = 16.dp
-    val HandleWidth = 22.dp
-    val HandleHeight = 54.dp
+    val HandleWidth = 10.dp
+    val HandleHeight = 64.dp
 
     // Open/closed geometry of the home layer
     const val OpenScale = 0.94f

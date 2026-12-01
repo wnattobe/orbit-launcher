@@ -247,6 +247,7 @@ fun OrbitRoot(
         val density = LocalDensity.current
         val panelWidth = (maxWidth * OrbitDimens.PanelWidthFraction)
             .coerceIn(OrbitDimens.PanelMinWidth, OrbitDimens.PanelMaxWidth)
+            .coerceAtMost(maxWidth)
         val shiftPx = with(density) { (maxWidth * OrbitDimens.OpenShiftFraction).toPx() }
         val dragRangePx = with(density) { (maxWidth * OrbitMotion.DragRangeFraction).toPx() }
         // The band runs to the very edge so the whole visible handle is draggable; the last
@@ -263,6 +264,7 @@ fun OrbitRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier)
                 .panelDragGestures(
                     panel = panel,
                     dragRangePx = dragRangePx,

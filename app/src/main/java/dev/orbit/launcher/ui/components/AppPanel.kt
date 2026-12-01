@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -143,35 +146,43 @@ fun AppPanel(
         modifier = modifier
             .clip(shape)
             .background(OrbitThemeTokens.palette.panel)
-            .border(1.dp, OrbitThemeTokens.palette.primary.copy(alpha = 0.22f), shape),
+            .border(1.dp, OrbitColors.Outline.copy(alpha = 0.5f), shape),
     ) {
-        Column(Modifier.fillMaxSize().padding(top = 14.dp, bottom = 10.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = 16.dp, bottom = 8.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = OrbitDimens.PanelHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PanelSearchField(
-                    query = state.query,
-                    onQueryChange = onQueryChange,
-                    focusRequester = searchFocusRequester,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Uygulamalar", style = MaterialTheme.typography.headlineSmall, color = OrbitColors.TextPrimary)
+                    Text(
+                        "${state.stats.totalApps} uygulama · hepsi bir arada",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrbitColors.TextMuted,
+                    )
+                }
                 GlassIconButton(contentDescription = "Uygulama panelini kapat", onClick = onClose) {
-                    CloseGlyph()
+                    OrbitSymbolIcon(OrbitSymbol.Close)
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
+            PanelSearchField(
+                query = state.query,
+                onQueryChange = onQueryChange,
+                focusRequester = searchFocusRequester,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = OrbitDimens.PanelHorizontalPadding),
+            )
+            Spacer(Modifier.height(8.dp))
 
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = OrbitDimens.PanelHorizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChipItem(
                     label = AppFilter.ALL.label,
@@ -202,7 +213,13 @@ fun AppPanel(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Text(
+                text = if (state.query.isNotBlank()) "${state.groups.sumOf { it.apps.size }} sonuç" else
+                    "${state.filter.label} · ${state.groups.sumOf { it.apps.size }} uygulama",
+                style = MaterialTheme.typography.labelSmall,
+                color = OrbitColors.TextMuted,
+                modifier = Modifier.padding(horizontal = OrbitDimens.PanelHorizontalPadding, vertical = 12.dp),
+            )
 
             PanelList(
                 state = state,
@@ -252,6 +269,7 @@ private fun PanelList(
         }
     }
     val listState = rememberLazyListState()
+    LaunchedEffect(state.query, state.filter) { listState.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     // A letter picked while the list showed "no results": the query is cleared first, then the
     // jump runs once the full list is composed.
@@ -510,7 +528,7 @@ private fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(OrbitDimens.PanelRowHeight)
+            .heightIn(min = OrbitDimens.PanelRowHeight)
             .clip(shape)
             .combinedClickable(
                 onClickLabel = "${app.label} uygulamasını aç",
@@ -532,7 +550,7 @@ private fun AppRow(
                     true
                 }
             }
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIconTile(
@@ -546,8 +564,8 @@ private fun AppRow(
             Text(
                 text = app.label,
                 color = OrbitColors.TextPrimary,
-                fontSize = 15.sp,
-                maxLines = 1,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (app.isWorkProfile) {
@@ -559,12 +577,7 @@ private fun AppRow(
             }
         }
         if (isFavorite) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .background(OrbitThemeTokens.palette.primary, CircleShape)
-                    .semantics { contentDescription = "Favori" },
-            )
+            OrbitSymbolIcon(OrbitSymbol.Star, modifier = Modifier.size(16.dp), color = OrbitThemeTokens.palette.primary)
         }
     }
 }
@@ -601,7 +614,7 @@ private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit
     ) {
         Text(
             text = label,
-            color = if (selected) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+            color = if (selected) OrbitColors.Ink else OrbitColors.TextSecondary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         )
@@ -621,7 +634,7 @@ private fun PanelSearchField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        textStyle = TextStyle(color = OrbitColors.TextPrimary, fontSize = 14.sp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = OrbitColors.TextPrimary),
         cursorBrush = SolidColor(OrbitThemeTokens.palette.highlight),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
@@ -637,8 +650,8 @@ private fun PanelSearchField(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(OrbitThemeTokens.palette.glass, shape)
-                    .border(1.dp, OrbitColors.Glass.copy(alpha = 0.75f), shape)
-                    .padding(horizontal = 14.dp),
+                    .border(1.dp, OrbitColors.Outline, shape)
+                    .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SearchGlyph()
@@ -648,7 +661,7 @@ private fun PanelSearchField(
                         Text(
                             text = "Uygulama ara...",
                             color = OrbitColors.TextMuted,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     innerTextField()
@@ -656,14 +669,13 @@ private fun PanelSearchField(
                 if (query.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(OrbitColors.Glass.copy(alpha = 0.7f))
                             .clickable(onClickLabel = "Aramayı temizle") { onQueryChange("") }
                             .semantics { contentDescription = "Aramayı temizle" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        CloseGlyph(size = 8.dp)
+                        OrbitSymbolIcon(OrbitSymbol.Close, modifier = Modifier.size(18.dp))
                     }
                 }
             }

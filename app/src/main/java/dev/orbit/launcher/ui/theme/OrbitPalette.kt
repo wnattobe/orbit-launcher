@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import dev.orbit.launcher.domain.PaletteSpec
 
 /** Compose-side palette: the resolved ARGB spec mapped to colours and the shared brushes. */
@@ -57,48 +58,10 @@ data class OrbitPalette(
         )
 
     val glass: Brush
-        get() = when {
-            // Glass look switched off: keep a flat translucent fill so labels stay readable, but
-            // drop the gradient sheen that reads as glass.
-            overWallpaper && !glassSurfaces ->
-                SolidColor(backgroundBottom.copy(alpha = 0.42f))
-
-            // Over a wallpaper the tile has to stay see-through, but the dock and the search pill
-            // still need enough contrast for white text on any photo.
-            overWallpaper -> Brush.verticalGradient(
-                listOf(
-                    mix(backgroundTop, surfaceTint, 0.55f).copy(alpha = 0.58f),
-                    backgroundBottom.copy(alpha = 0.66f),
-                ),
-            )
-
-            else -> Brush.verticalGradient(
-                listOf(
-                    mix(backgroundTop, surfaceTint, 0.62f).copy(alpha = 0.78f),
-                    backgroundBottom.copy(alpha = 0.72f),
-                ),
-            )
-        }
+        get() = SolidColor(surfaceTint.copy(alpha = if (overWallpaper && glassSurfaces) 0.90f else 1f))
 
     val panel: Brush
-        get() = if (overWallpaper) {
-            // The app list sits on top of the wallpaper: translucent enough to see it, dark and
-            // even enough that every row label stays readable. Its opacity is local to the panel
-            // and never applied to the whole home screen.
-            Brush.verticalGradient(
-                listOf(
-                    surfaceTint.copy(alpha = 0.86f),
-                    backgroundBottom.copy(alpha = 0.90f),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    surfaceTint.copy(alpha = 0.97f),
-                    backgroundBottom.copy(alpha = 0.96f),
-                ),
-            )
-        }
+        get() = SolidColor(backgroundBottom.copy(alpha = 0.99f))
 
     /**
      * ORBIT's colour layer over the wallpaper: the palette identity, with the alpha profile
@@ -127,7 +90,7 @@ data class OrbitPalette(
         )
 
     val selectedChip: Brush
-        get() = Brush.linearGradient(listOf(primary, secondary))
+        get() = SolidColor(primary)
 
     private fun mix(a: Color, b: Color, t: Float): Color = Color(
         red = a.red + (b.red - a.red) * t,
@@ -139,14 +102,14 @@ data class OrbitPalette(
 
 fun PaletteSpec.toOrbitPalette(): OrbitPalette = OrbitPalette(
     id = id,
-    primary = Color(primary),
-    secondary = Color(secondary),
-    accent = Color(accent),
+    primary = lerp(Color(primary), OrbitColors.TextPrimary, 0.42f),
+    secondary = lerp(Color(secondary), OrbitColors.TextPrimary, 0.38f),
+    accent = lerp(Color(accent), OrbitColors.TextPrimary, 0.32f),
     glow = Color(glow),
     highlight = Color(highlight),
-    surfaceTint = Color(surfaceTint),
-    backgroundTop = Color(backgroundTop),
-    backgroundBottom = Color(backgroundBottom),
+    surfaceTint = lerp(OrbitColors.Panel, Color(primary), 0.045f),
+    backgroundTop = lerp(OrbitColors.Background, Color(primary), 0.02f),
+    backgroundBottom = lerp(OrbitColors.BackgroundDeep, Color(primary), 0.025f),
 )
 
 val DefaultOrbitPalette: OrbitPalette =

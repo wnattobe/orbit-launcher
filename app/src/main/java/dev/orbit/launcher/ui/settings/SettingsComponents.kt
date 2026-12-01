@@ -8,10 +8,14 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -47,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,12 +59,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.orbit.launcher.ui.components.ChevronGlyph
 import dev.orbit.launcher.ui.components.GlassIconButton
+import dev.orbit.launcher.ui.components.OrbitSymbol
+import dev.orbit.launcher.ui.components.OrbitSymbolIcon
 import dev.orbit.launcher.ui.theme.OrbitColors
 import dev.orbit.launcher.ui.theme.OrbitPalette
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
 import dev.orbit.launcher.ui.theme.rememberAnimationsEnabled
 
-/** Scrollable settings page with a back arrow and a gradient title. */
+/** A pinned native back control and independently scrolling settings content. */
 @Composable
 fun SettingsPage(
     title: String,
@@ -72,21 +79,20 @@ fun SettingsPage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(horizontal = 20.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GlassIconButton(contentDescription = "Geri", onClick = onBack) {
-                ChevronGlyph(color = OrbitColors.TextPrimary)
+                OrbitSymbolIcon(OrbitSymbol.Back, color = OrbitColors.TextPrimary)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineMedium.copy(
+                    style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = OrbitColors.TextPrimary,
@@ -94,15 +100,17 @@ fun SettingsPage(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodySmall,
                         color = OrbitColors.TextMuted,
                     )
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
-        content()
-        Spacer(Modifier.height(28.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            content()
+            Spacer(Modifier.height(28.dp))
+        }
     }
 }
 
@@ -120,7 +128,7 @@ fun SettingsCard(
         modifier = modifier
             .fillMaxWidth()
             .background(palette.glass, shape)
-            .border(1.dp, palette.primary.copy(alpha = 0.18f), shape)
+            .border(0.5.dp, OrbitColors.Outline.copy(alpha = 0.45f), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -132,7 +140,7 @@ fun SettingsCard(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = OrbitColors.TextMuted,
             )
         }
@@ -167,6 +175,7 @@ fun LabeledSlider(
             )
         }
         Slider(
+            modifier = Modifier.semantics { contentDescription = label },
             value = value,
             onValueChange = onChange,
             valueRange = range,
@@ -196,10 +205,12 @@ fun SwitchRow(
 ) {
     val palette = OrbitThemeTokens.palette
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
@@ -208,16 +219,16 @@ fun SwitchRow(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = OrbitColors.TextMuted,
                 )
             }
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.highlight,
+                checkedThumbColor = OrbitColors.Ink,
                 checkedTrackColor = palette.primary,
                 uncheckedThumbColor = OrbitColors.TextMuted,
                 uncheckedTrackColor = OrbitColors.Glass.copy(alpha = 0.6f),
@@ -239,11 +250,14 @@ fun OptionRow(
     perRow: Int = options.size.coerceAtLeast(1),
 ) {
     val palette = OrbitThemeTokens.palette
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val columns = minOf(perRow, (maxWidth.value / (88f * fontScale)).toInt().coerceAtLeast(1))
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        options.chunked(perRow.coerceAtLeast(1)).forEach { rowOptions ->
+        options.chunked(columns).forEach { rowOptions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -259,11 +273,12 @@ fun OptionRow(
                     )
                 }
                 // Keep the grid tidy when the last row is not full.
-                repeat(perRow - rowOptions.size) {
+                repeat(columns - rowOptions.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }
         }
+    }
     }
 }
 
@@ -290,7 +305,7 @@ private fun OptionChip(
         label = "chip-selection",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (isSelected) OrbitColors.TextPrimary else OrbitColors.TextSecondary,
+        targetValue = if (isSelected) OrbitColors.Ink else OrbitColors.TextSecondary,
         animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
         label = "chip-label",
     )
@@ -298,7 +313,7 @@ private fun OptionChip(
         targetValue = if (isSelected) {
             Color.Transparent
         } else {
-            palette.primary.copy(alpha = 0.2f)
+            OrbitColors.Outline
         },
         animationSpec = tween(durationMillis = if (animationsEnabled) 180 else 0),
         label = "chip-border",
@@ -318,10 +333,10 @@ private fun OptionChip(
             // otherwise, so a screen reader announced and focused every option twice
             // (measured in the accessibility dump: "Orijinal", "Orijinal").
             .semantics(mergeDescendants = true) {
-                role = Role.Button
+                role = Role.RadioButton
                 contentDescription = label
             }
-            .clickable { onClick() }
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -332,7 +347,7 @@ private fun OptionChip(
                 fontWeight = if (selectedFraction > 0.5f) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = labelColor,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -372,6 +387,7 @@ fun PillButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                alpha = if (enabled) 1f else 0.4f
             }
             .heightIn(min = 48.dp)
             .clip(shape)
@@ -390,7 +406,7 @@ fun PillButton(
             )
             .border(
                 width = 1.dp,
-                color = if (style == PillStyle.Filled) Color.Transparent else palette.primary.copy(alpha = 0.22f),
+                color = if (style == PillStyle.Filled) Color.Transparent else OrbitColors.Outline,
                 shape = shape,
             )
             .clickable(
@@ -410,11 +426,11 @@ fun PillButton(
                 fontWeight = if (style == PillStyle.Filled) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = if (style == PillStyle.Filled) {
-                OrbitColors.TextPrimary
+                OrbitColors.Ink
             } else {
                 OrbitColors.TextSecondary
             },
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )

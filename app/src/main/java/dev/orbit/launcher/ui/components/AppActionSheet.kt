@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -179,9 +180,9 @@ private fun ActionRow(action: SheetAction) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 60.dp)
             .clickable(onClickLabel = action.label, onClick = action.onClick)
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = 22.dp, vertical = 12.dp)
             // Merged so the action text is not exposed as a second node with the same name.
             .semantics(mergeDescendants = true) {
                 role = Role.Button

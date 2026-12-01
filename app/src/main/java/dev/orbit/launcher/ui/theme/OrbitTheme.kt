@@ -36,17 +36,17 @@ private val OrbitColorScheme = darkColorScheme(
 private val OrbitTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
-        fontSize = 64.sp,
-        lineHeight = 66.sp,
-        letterSpacing = (-2.5).sp,
+        fontWeight = FontWeight.Normal,
+        fontSize = 72.sp,
+        lineHeight = 80.sp,
+        letterSpacing = (-2).sp,
         color = OrbitColors.TextPrimary,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -63,15 +63,15 @@ private val OrbitTypography = Typography(
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 13.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         letterSpacing = 0.3.sp,
     ),
 )
@@ -124,19 +124,24 @@ fun OrbitTheme(
     val scheme = remember(resolved) {
         darkColorScheme(
             primary = palette.primary,
-            onPrimary = OrbitColors.TextPrimary,
+            onPrimary = OrbitColors.Ink,
             primaryContainer = palette.surfaceTint,
             onPrimaryContainer = OrbitColors.TextPrimary,
             secondary = palette.secondary,
-            onSecondary = OrbitColors.TextPrimary,
+            onSecondary = OrbitColors.Ink,
             tertiary = palette.accent,
             background = palette.backgroundTop,
             onBackground = OrbitColors.TextPrimary,
             surface = palette.surfaceTint,
+            surfaceContainer = palette.surfaceTint,
+            surfaceContainerLow = palette.backgroundBottom,
+            surfaceContainerHigh = OrbitColors.PanelElevated,
             onSurface = OrbitColors.TextPrimary,
             surfaceVariant = OrbitColors.Glass,
             onSurfaceVariant = OrbitColors.TextSecondary,
-            outline = OrbitColors.Glass,
+            outline = OrbitColors.Outline,
+            outlineVariant = OrbitColors.Outline.copy(alpha = 0.5f),
+            error = OrbitColors.Danger,
             scrim = OrbitColors.Scrim,
         )
     }

@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +77,11 @@ import dev.orbit.launcher.state.LauncherUiState
 import dev.orbit.launcher.state.LauncherViewModel
 import dev.orbit.launcher.ui.components.AppIconTile
 import dev.orbit.launcher.ui.components.OrbitDial
+import dev.orbit.launcher.ui.components.GlassIconButton
+import dev.orbit.launcher.ui.components.OrbitSymbol
+import dev.orbit.launcher.ui.components.OrbitSymbolIcon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
 import dev.orbit.launcher.ui.theme.OrbitColors
 import dev.orbit.launcher.ui.theme.OrbitDimens
 import dev.orbit.launcher.ui.theme.OrbitMotion
@@ -128,7 +134,7 @@ fun SettingsOverlay(
             // through while the sliders move. Every other route stays opaque.
             .background(
                 if (route == SettingsRoute.WALLPAPER) {
-                    SolidColor(palette.backgroundBottom.copy(alpha = 0.55f))
+                    SolidColor(palette.backgroundBottom.copy(alpha = 0.88f))
                 } else {
                     palette.background
                 },
@@ -189,7 +195,6 @@ fun SettingsOverlay(
                     SettingsRoute.HUB -> SettingsHub(
                         state = state,
                         onOpen = { route = it },
-                        onPlacementChange = { viewModel.setPlacementMode(it) },
                         onClose = onClose,
                     )
 
@@ -213,16 +218,10 @@ fun SettingsOverlay(
 private fun SettingsHub(
     state: LauncherUiState,
     onOpen: (SettingsRoute) -> Unit,
-    onPlacementChange: (PlacementMode) -> Unit,
     onClose: () -> Unit,
 ) {
     val palette = OrbitThemeTokens.palette
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp),
-    ) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -241,85 +240,66 @@ private fun SettingsHub(
                     color = OrbitColors.TextMuted,
                 )
             }
-            Box(
-                modifier = Modifier
-                    .background(palette.selectedChip, RoundedCornerShape(percent = 50))
-                    .clickable(onClick = onClose)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "Bitti",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = OrbitColors.TextPrimary,
-                )
+            GlassIconButton(contentDescription = "Ayarları kapat", onClick = onClose) {
+                OrbitSymbolIcon(OrbitSymbol.Close)
             }
         }
         Spacer(Modifier.height(18.dp))
-
-        // The home-screen rule is the one setting people look for first, so it sits at the top of
-        // the hub instead of being buried inside "Uygulamalar".
-        SettingsCard(
-            title = "Ana ekranda ne gösterilsin",
-            subtitle = "Yörüngedeki uygulamaları bu kural belirler; sıra sabit kalır, yalnızca düşen uygulamanın yuvası değişir.",
-        ) {
-            OptionRow(
-                options = listOf(
-                    PlacementMode.HYBRID.id to "Hibrit",
-                    PlacementMode.FAVORITES_ONLY.id to "Favoriler",
-                ),
-                selected = state.settings.placementMode.id,
-                onSelect = { onPlacementChange(PlacementMode.fromId(it)) },
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(palette.glass)
+                    .clickable(role = Role.Button) { onOpen(SettingsRoute.ORBIT) }
+                    .padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SANA ÖZEL", style = MaterialTheme.typography.labelSmall, color = palette.primary,
+                        letterSpacing = 1.5.sp)
+                    Text("Senin yörüngen", style = MaterialTheme.typography.titleLarge,
+                        color = OrbitColors.TextPrimary)
+                    Text("${state.settings.placementMode.label} · ${state.orbitApps.size} uygulama",
+                        style = MaterialTheme.typography.bodySmall, color = OrbitColors.TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.orbitApps.take(4).forEach { app ->
+                            AppIconTile(state.icons[app.key], app.label, size = 30.dp, corner = 9.dp)
+                        }
+                    }
+                }
+                OrbitSymbolIcon(OrbitSymbol.Orbit, Modifier.size(56.dp), palette.primary.copy(alpha = 0.8f))
+            }
+            val groups = listOf(
+                "KİŞİSELLEŞTİR" to listOf(SettingsRoute.APPEARANCE, SettingsRoute.WALLPAPER, SettingsRoute.ORBIT),
+                "ANA EKRAN" to listOf(SettingsRoute.APPS, SettingsRoute.DOCK, SettingsRoute.WIDGETS),
+                "DENEYİM" to listOf(SettingsRoute.ANIMATIONS, SettingsRoute.GESTURES),
+                "ORBIT" to listOf(SettingsRoute.DEFAULT_HOME, SettingsRoute.ABOUT),
             )
-            OptionRow(
-                options = listOf(
-                    PlacementMode.FREQUENT.id to "Sık kullanılan",
-                    PlacementMode.RECENT.id to "Son açılan",
-                ),
-                selected = state.settings.placementMode.id,
-                onSelect = { onPlacementChange(PlacementMode.fromId(it)) },
-            )
-            val counts = state.orbitSlots.groupingBy { it.source }.eachCount()
-            fun countOf(source: SlotSource) = counts[source] ?: 0
-            Text(
-                text = "Şu an: ${countOf(SlotSource.FAVORITE)} favori · " +
-                    "${countOf(SlotSource.FREQUENT)} sık kullanılan · " +
-                    "${countOf(SlotSource.RECENT)} son açılan · " +
-                    "${countOf(SlotSource.ALPHABETIC)} otomatik",
-                style = MaterialTheme.typography.labelSmall,
-                color = OrbitColors.TextSecondary,
-            )
+            groups.forEach { (title, routes) ->
+                Text(title, modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp),
+                    style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp,
+                    color = OrbitColors.TextMuted)
+                Column(Modifier.clip(RoundedCornerShape(22.dp)).background(palette.glass)) {
+                    routes.forEachIndexed { index, item ->
+                        HubRow(
+                            route = item,
+                            detail = when (item) {
+                                SettingsRoute.APPS -> "${state.stats.favorites} favori · ${state.stats.totalApps} uygulama"
+                                SettingsRoute.DOCK -> if (state.settings.dockEnabled)
+                                    "${state.settings.dockApps.size}/${OrbitSettings.DOCK_MAX_SLOTS} yuva dolu" else "Kapalı"
+                                SettingsRoute.WIDGETS -> "${state.settings.widgetIds.size} widget"
+                                SettingsRoute.DEFAULT_HOME -> if (state.isDefaultHome) "Varsayılan ana ekranın" else "Kurulumu tamamla"
+                                else -> null
+                            },
+                            onClick = { onOpen(item) },
+                        )
+                        if (index != routes.lastIndex) HorizontalDivider(
+                            modifier = Modifier.padding(start = 64.dp, end = 16.dp),
+                            color = OrbitColors.Outline.copy(alpha = 0.4f), thickness = 0.5.dp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
         }
-        Spacer(Modifier.height(12.dp))
-
-        listOf(
-            SettingsRoute.DEFAULT_HOME,
-            SettingsRoute.APPEARANCE,
-            SettingsRoute.WALLPAPER,
-            SettingsRoute.ORBIT,
-            SettingsRoute.APPS,
-            SettingsRoute.DOCK,
-            SettingsRoute.WIDGETS,
-            SettingsRoute.ANIMATIONS,
-            SettingsRoute.GESTURES,
-            SettingsRoute.ABOUT,
-        ).forEach { item ->
-            HubRow(
-                route = item,
-                detail = when (item) {
-                    SettingsRoute.APPS -> "${state.stats.favorites} favori · " +
-                        "${state.stats.frequent} sık kullanılan · kullanım erişimi " +
-                        if (state.usageAccessGranted) "açık" else "kapalı"
-                    SettingsRoute.DOCK -> "${state.settings.dockApps.size}/" +
-                        "${OrbitSettings.DOCK_MAX_SLOTS} yuva · " +
-                        if (state.settings.dockEnabled) "açık" else "kapalı"
-                    SettingsRoute.WIDGETS -> "${state.settings.widgetIds.size} widget"
-                    else -> null
-                },
-                onClick = { onOpen(item) },
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -343,8 +323,6 @@ private fun HubRow(route: SettingsRoute, detail: String? = null, onClick: () -> 
                 scaleX = scale
                 scaleY = scale
             }
-            .background(palette.glass, shape)
-            .border(1.dp, palette.primary.copy(alpha = 0.16f), shape)
             // mergeDescendants so the title/subtitle texts do not also appear as separate
             // nodes: the row is one button with one name for a screen reader.
             .semantics(mergeDescendants = true) {
@@ -357,50 +335,43 @@ private fun HubRow(route: SettingsRoute, detail: String? = null, onClick: () -> 
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        val symbol = when (route) {
+            SettingsRoute.APPEARANCE -> OrbitSymbol.Palette
+            SettingsRoute.WALLPAPER -> OrbitSymbol.Wallpaper
+            SettingsRoute.ORBIT -> OrbitSymbol.Orbit
+            SettingsRoute.APPS -> OrbitSymbol.Apps
+            SettingsRoute.DOCK -> OrbitSymbol.Dock
+            SettingsRoute.WIDGETS -> OrbitSymbol.Widgets
+            SettingsRoute.ANIMATIONS -> OrbitSymbol.Motion
+            SettingsRoute.GESTURES -> OrbitSymbol.Gesture
+            SettingsRoute.DEFAULT_HOME -> OrbitSymbol.Home
+            else -> OrbitSymbol.Info
+        }
+        OrbitSymbolIcon(symbol, color = palette.primary)
+        Spacer(Modifier.width(16.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // The dot, the title and the chevron share ONE row, so they are centred against the
-            // title's line by construction; before, they were centred against the whole card and
-            // visibly dropped whenever a third status line made the row taller.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .background(palette.accentBrush, CircleShape),
-                )
-                Spacer(Modifier.width(14.dp))
                 Text(
                     text = route.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = OrbitColors.TextPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "›",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.highlight,
-                )
             }
             Text(
-                text = route.subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                text = detail ?: route.subtitle,
+                style = MaterialTheme.typography.bodySmall,
                 color = OrbitColors.TextMuted,
-                // Indented to the title text, so the row reads as one block.
-                modifier = Modifier.padding(start = 24.dp),
             )
-            if (detail != null) {
-                Text(
-                    text = detail,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = palette.highlight,
-                    modifier = Modifier.padding(start = 24.dp),
-                )
-            }
         }
+        Spacer(Modifier.width(12.dp))
+        OrbitSymbolIcon(OrbitSymbol.Arrow, Modifier.size(18.dp), OrbitColors.TextMuted)
     }
 }
 
@@ -517,6 +488,7 @@ private fun Swatch(name: String, argb: Int, selected: Boolean, onClick: () -> Un
                 .semantics {
                     role = Role.Button
                     contentDescription = name
+                    this.selected = selected
                 }
                 .clickable(onClick = onClick),
         )
@@ -560,7 +532,7 @@ private fun OrbitCustomizationSection(
                     showRing = settings.showRing,
                     ambientEnabled = false,
                     entranceEnabled = false,
-                    onCenterClick = {},
+                    interactive = false,
                 )
             }
         }
@@ -971,7 +943,12 @@ private fun MiniAction(label: String, enabled: Boolean, onClick: () -> Unit) {
             .size(OrbitDimens.MinTouchTarget)
             .semantics {
                 role = Role.Button
-                contentDescription = label
+                contentDescription = when (label) {
+                    "↑" -> "Favoriyi yukarı taşı"
+                    "↓" -> "Favoriyi aşağı taşı"
+                    "×" -> "Favorilerden çıkar"
+                    else -> label
+                }
             }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,

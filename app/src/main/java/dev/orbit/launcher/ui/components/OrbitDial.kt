@@ -14,10 +14,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.orbit.launcher.data.AppEntry
@@ -44,6 +49,9 @@ import dev.orbit.launcher.domain.OrbitLayout
 import dev.orbit.launcher.domain.OrbitLayoutSpec
 import dev.orbit.launcher.ui.theme.OrbitPalette
 import dev.orbit.launcher.ui.theme.OrbitThemeTokens
+import dev.orbit.launcher.ui.theme.OrbitColors
+import dev.orbit.launcher.ui.theme.rememberAnimationsEnabled
+import androidx.compose.ui.text.style.TextOverflow
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -64,6 +72,7 @@ fun OrbitDial(
     ambientEnabled: Boolean = true,
     entranceEnabled: Boolean = true,
     pressFeedback: Boolean = true,
+    interactive: Boolean = true,
     onAppClick: (AppEntry) -> Unit = {},
     onAppLongClick: (AppEntry) -> Unit = {},
     onCenterClick: () -> Unit = {},
@@ -72,9 +81,13 @@ fun OrbitDial(
     if (BuildConfig.DEBUG) RecomposeProbe.tick("OrbitDial")
     val palette = OrbitThemeTokens.palette
     val density = LocalDensity.current
-    val entrance = remember { Animatable(if (entranceEnabled) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (entranceEnabled) entrance.animateTo(1f, tween(durationMillis = 420))
+    val animationsEnabled = rememberAnimationsEnabled()
+    val entrance = remember { Animatable(1f) }
+    LaunchedEffect(entranceEnabled, animationsEnabled) {
+        if (entranceEnabled && animationsEnabled) {
+            entrance.snapTo(0.86f)
+            entrance.animateTo(1f, tween(durationMillis = 320))
+        } else entrance.snapTo(1f)
     }
 
     // The ambient glow used to be computed in composition, which meant every display frame
@@ -86,6 +99,7 @@ fun OrbitDial(
     Box(
         modifier = modifier
             .size(spec.diameter.dp)
+            .then(if (!interactive) Modifier.clearAndSetSemantics { contentDescription = "Yörünge canlı önizlemesi" } else Modifier)
             .graphicsLayer {
                 val e = entrance.value
                 alpha = e
@@ -126,7 +140,7 @@ fun OrbitDial(
             val radians = Math.toRadians(angle)
             val x = (spec.ringRadius * cos(radians)).dp
             val y = (spec.ringRadius * sin(radians)).dp
-            OrbitAppTile(
+            if (interactive) OrbitAppTile(
                 label = app.label,
                 icon = icons[app.key],
                 size = spec.iconSize.dp,
@@ -134,6 +148,10 @@ fun OrbitDial(
                 pressFeedback = pressFeedback,
                 onClick = { onAppClick(app) },
                 onLongClick = { onAppLongClick(app) },
+                modifier = Modifier.offset(x = x, y = y),
+            ) else AppIconTile(
+                icon = icons[app.key], label = app.label,
+                size = spec.iconSize.dp * 0.8f, corner = spec.iconSize.dp * 0.22f,
                 modifier = Modifier.offset(x = x, y = y),
             )
         }
@@ -143,6 +161,7 @@ fun OrbitDial(
             onClick = onCenterClick,
             onLongClick = onCenterLongClick,
             glowIntensity = glowIntensity,
+            enabled = interactive,
         )
     }
 }
@@ -200,7 +219,7 @@ private fun CacheDrawScope.drawDialRing(palette: OrbitPalette, spec: OrbitLayout
     val radiusPx = spec.ringRadius.dp.toPx()
     val centerPx = Offset(size.width / 2f, size.height / 2f)
     val ringBrush = palette.ringBrush
-    val thickness = spec.ringThickness.dp.toPx()
+    val thickness = (spec.ringThickness * 0.55f).dp.toPx()
     val highlightWidth = (spec.ringThickness * 2.6f).dp.toPx()
     val highlight = palette.highlight.copy(alpha = 0.18f)
     return onDrawBehind {
@@ -214,8 +233,20 @@ private fun CacheDrawScope.drawDialRing(palette: OrbitPalette, spec: OrbitLayout
             color = highlight,
             radius = radiusPx,
             center = centerPx,
-            style = Stroke(width = highlightWidth, cap = StrokeCap.Round),
+            style = Stroke(width = highlightWidth * 0.5f, cap = StrokeCap.Round),
         )
+        // Fine registrations make the orbit read as intentional geometry, not a neon hoop.
+        repeat(48) { tick ->
+            val a = Math.toRadians(tick * 7.5)
+            val outer = radiusPx + 7.dp.toPx()
+            val inner = outer - (if (tick % 4 == 0) 3.dp.toPx() else 1.5.dp.toPx())
+            drawLine(
+                color = palette.highlight.copy(alpha = if (tick % 4 == 0) 0.30f else 0.14f),
+                start = Offset(centerPx.x + cos(a).toFloat() * inner, centerPx.y + sin(a).toFloat() * inner),
+                end = Offset(centerPx.x + cos(a).toFloat() * outer, centerPx.y + sin(a).toFloat() * outer),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+        }
     }
 }
 
@@ -227,6 +258,7 @@ fun OrbitCenterButton(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     glowIntensity: Float = 1f,
+    enabled: Boolean = true,
 ) {
     val palette = OrbitThemeTokens.palette
     Box(
@@ -237,8 +269,8 @@ fun OrbitCenterButton(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.primary.copy(alpha = (0.36f * glowIntensity).coerceIn(0f, 0.5f)),
-                        palette.secondary.copy(alpha = 0.14f),
+                        palette.primary.copy(alpha = (0.10f * glowIntensity).coerceIn(0f, 0.2f)),
+                        palette.secondary.copy(alpha = 0.04f),
                         Color.Transparent,
                     ),
                     center = center,
@@ -252,21 +284,16 @@ fun OrbitCenterButton(
             modifier = Modifier
                 .size(size)
                 .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            palette.surfaceTint,
-                            palette.backgroundBottom,
-                        ),
-                    ),
+                    brush = palette.glass,
                     shape = CircleShape,
                 )
                 .border(
-                    width = 1.6.dp,
+                    width = 1.dp,
                     brush = Brush.linearGradient(
                         listOf(
-                            palette.highlight.copy(alpha = 0.9f),
-                            palette.primary.copy(alpha = 0.95f),
-                            palette.secondary.copy(alpha = 0.85f),
+                            palette.highlight.copy(alpha = 0.40f),
+                            palette.primary.copy(alpha = 0.36f),
+                            palette.secondary.copy(alpha = 0.20f),
                         ),
                     ),
                     shape = CircleShape,
@@ -276,13 +303,23 @@ fun OrbitCenterButton(
                     contentDescription = "Uygulama çekmecesini aç"
                 }
                 .combinedClickable(
+                    enabled = enabled,
                     onClick = onClick,
                     onLongClick = onLongClick,
                     onLongClickLabel = "ORBIT ayarlarını aç",
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            GridDots(size = size * 0.34f)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OrbitSymbolIcon(OrbitSymbol.Apps, color = palette.primary)
+                if (size >= 72.dp) Text(
+                    "Tümü",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OrbitColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
